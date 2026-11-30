@@ -24,8 +24,10 @@ import {
   createBranchFrom,
   createPullRequest,
   getFileContent,
+  isPatPermissionError,
   listBranches,
   putFileContent,
+  verifyRepoAccess,
 } from '@/src/lib/githubClient';
 import {
   LocalLabRepoState,
@@ -134,6 +136,7 @@ export const StudentWorkbench: React.FC<Props> = ({
   const [showFieldGuide, setShowFieldGuide] = useState(true);
   const [rollEntryInput, setRollEntryInput] = useState('');
   const [sandboxTested, setSandboxTested] = useState(false);
+  const [pushPermissionBlocked, setPushPermissionBlocked] = useState(false);
 
   const taskMeta = useMemo(() => {
     if (!student) return null;
@@ -207,6 +210,7 @@ export const StudentWorkbench: React.FC<Props> = ({
       setCloned(false);
       setRollEntryInput('');
       setSandboxTested(false);
+      setPushPermissionBlocked(false);
       setBanner(null);
 
       const folder = verified.filePath.split('/')[0];
@@ -247,6 +251,9 @@ export const StudentWorkbench: React.FC<Props> = ({
       const parsed = parseGitHubRepoUrl(repoUrlInput);
       const token = studentTokenInput.trim() || githubConfig?.token || '';
 
+      const draftKey = `pt_mca_draft_${student.regNo}_${student.filePath}`;
+      const savedDraft = localStorage.getItem(draftKey);
+
       if (parsed && token) {
         const activeCfg: GitHubConfig = {
           owner: parsed.owner,
@@ -255,7 +262,10 @@ export const StudentWorkbench: React.FC<Props> = ({
         };
         onConnectGitHub(activeCfg);
 
-        const branches = await listBranches(activeCfg);
+        const [repoMeta, branches] = await Promise.all([
+          verifyRepoAccess(activeCfg).catch(() => null),
+          listBranches(activeCfg),
+        ]);
         const isRepoEmpty = branches.length === 0;
         const hasPersonal = branches.some((b) => b.name === student.branchName);
         const sourceBranch = hasPersonal
@@ -274,8 +284,13 @@ export const StudentWorkbench: React.FC<Props> = ({
               getFileContent(activeCfg, 'CONTRIBUTORS.txt', sourceBranch),
             ]);
 
+        const baseCode = remoteAssigned?.content ?? fallbackStarter;
+        const shouldRestoreDraft =
+          Boolean(savedDraft && savedDraft.trim()) &&
+          (!remoteAssigned || remoteAssigned.content.trim() === fallbackStarter.trim());
+
         setRepoFiles(refFiles);
-        setAssignedCode(remoteAssigned?.content ?? fallbackStarter);
+        setAssignedCode(shouldRestoreDraft && savedDraft ? savedDraft : baseCode);
         setClonedFileSha(remoteAssigned?.sha || '');
         setContributorsText(
           remoteContrib?.content ?? '# Patient Tracker Student Contributors\n'
@@ -283,14 +298,23 @@ export const StudentWorkbench: React.FC<Props> = ({
         setClonedContribSha(remoteContrib?.sha || '');
         setBranchReady(hasPersonal);
         setSandboxTested(false);
+        const lacksWrite = repoMeta !== null && !repoMeta.canPush;
+        setPushPermissionBlocked(lacksWrite);
         setActiveTab('assigned');
         setCloned(true);
-        setBanner({
-          type: isRepoEmpty ? 'info' : 'success',
-          text: isRepoEmpty
-            ? `Connected to ${parsed.owner}/${parsed.repo}. Repository has no starter commits yet, so the starter template for ${student.filePath} was loaded (branch ${student.branchName} will be created when you push).`
-            : `Connected to ${parsed.owner}/${parsed.repo} (${sourceBranch}) and loaded ${student.filePath}.`,
-        });
+        setBanner(
+          lacksWrite
+            ? {
+                type: 'error',
+                text: `Connected to ${parsed.owner}/${parsed.repo} in read-only mode (your PAT lacks Push permission). Check that you accepted the Collaborator invite on GitHub and enabled Contents: Read and write + Pull requests: Read and write on your Fine-grained PAT (or use a Classic PAT with "repo" scope). You can still code & test in Local Sandbox.`,
+              }
+            : {
+                type: isRepoEmpty ? 'info' : 'success',
+                text: isRepoEmpty
+                  ? `Connected to ${parsed.owner}/${parsed.repo}. Repository has no starter commits yet, so the starter template for ${student.filePath} was loaded${shouldRestoreDraft ? ' (restored your unsaved local draft)' : ''}.`
+                  : `Connected to ${parsed.owner}/${parsed.repo} (${sourceBranch}) and loaded ${student.filePath}${shouldRestoreDraft ? ' (restored your unsaved local draft)' : ''}.`,
+              }
+        );
       } else {
         let state = loadLocalLabState();
         if (!state.initialized) {
@@ -306,8 +330,13 @@ export const StudentWorkbench: React.FC<Props> = ({
             : 'main';
         const branchTree = state.branches[sourceBranch] || state.branches.main || refFiles;
 
+        const baseCode = branchTree[student.filePath] ?? fallbackStarter;
+        const shouldRestoreDraft =
+          Boolean(savedDraft && savedDraft.trim()) &&
+          baseCode.trim() === fallbackStarter.trim();
+
         setRepoFiles({ ...refFiles, ...branchTree });
-        setAssignedCode(branchTree[student.filePath] ?? fallbackStarter);
+        setAssignedCode(shouldRestoreDraft && savedDraft ? savedDraft : baseCode);
         setContributorsText(
           branchTree['CONTRIBUTORS.txt'] ?? '# Patient Tracker Student Contributors\n'
         );
@@ -315,6 +344,7 @@ export const StudentWorkbench: React.FC<Props> = ({
         setClonedContribSha(branchTree['CONTRIBUTORS.txt'] || '');
         setBranchReady(hasPersonal);
         setSandboxTested(false);
+        setPushPermissionBlocked(false);
         setActiveTab('assigned');
         setCloned(true);
         setBanner({
@@ -528,6 +558,7 @@ export const StudentWorkbench: React.FC<Props> = ({
           }
         }
 
+        setPushPermissionBlocked(false);
         const sheetRes = await saveSubmissionRecord(activeFileContent);
         setBanner({
           type: 'success',
@@ -587,6 +618,7 @@ export const StudentWorkbench: React.FC<Props> = ({
         setClonedContribSha(activeContribContent);
         setBranchReady(true);
 
+        setPushPermissionBlocked(false);
         const sheetRes = await saveSubmissionRecord(activeFileContent);
         setBanner({
           type: 'success',
@@ -596,9 +628,28 @@ export const StudentWorkbench: React.FC<Props> = ({
         });
       }
     } catch (err) {
+      if (isPatPermissionError(err)) {
+        setPushPermissionBlocked(true);
+      }
       setBanner({
         type: 'error',
         text: err instanceof Error ? err.message : 'Push failed.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSubmitBackupToSheet() {
+    if (!student) return;
+    setBusy(true);
+    try {
+      const sheetRes = await saveSubmissionRecord(assignedCode);
+      setBanner({
+        type: 'success',
+        text: sheetRes.syncedToSheet
+          ? `Saved ${student.filePath} backup to Google Sheet & Local Evaluator. Once your GitHub Collaborator invite / PAT Write access is ready, click "Push to ${student.branchName}" to commit it to GitHub.`
+          : `Saved ${student.filePath} backup locally in this browser. Once your GitHub Collaborator invite / PAT Write access is ready, click "Push to ${student.branchName}" to commit it to GitHub.`,
       });
     } finally {
       setBusy(false);
@@ -1191,8 +1242,14 @@ export const StudentWorkbench: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setAssignedCode(taskMeta?.starterCode || '');
+                    const starter = taskMeta?.starterCode || '';
+                    setAssignedCode(starter);
                     setSandboxTested(false);
+                    try {
+                      localStorage.removeItem(`pt_mca_draft_${student.regNo}_${student.filePath}`);
+                    } catch {
+                      // ignore
+                    }
                   }}
                   className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
@@ -1208,8 +1265,17 @@ export const StudentWorkbench: React.FC<Props> = ({
               <textarea
                 value={assignedCode}
                 onChange={(e) => {
-                  setAssignedCode(e.target.value);
+                  const next = e.target.value;
+                  setAssignedCode(next);
                   setSandboxTested(false);
+                  try {
+                    localStorage.setItem(
+                      `pt_mca_draft_${student.regNo}_${student.filePath}`,
+                      next
+                    );
+                  } catch {
+                    // ignore quota errors
+                  }
                 }}
                 onCopy={(e) => blockClipboardAction(e, 'Copying')}
                 onCut={(e) => blockClipboardAction(e, 'Cutting')}
@@ -1365,15 +1431,28 @@ export const StudentWorkbench: React.FC<Props> = ({
               )}
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
-                <button
-                  type="button"
-                  disabled={busy || !hasContribEntry || !sandboxTested}
-                  onClick={() => executePush()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <GitCommitHorizontal className="h-3.5 w-3.5" />
-                  {busy ? 'Pushing...' : `Push to ${student.branchName}`}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy || !hasContribEntry || !sandboxTested}
+                    onClick={() => executePush()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <GitCommitHorizontal className="h-3.5 w-3.5" />
+                    {busy ? 'Pushing...' : `Push to ${student.branchName}`}
+                  </button>
+
+                  {pushPermissionBlocked && hasContribEntry && sandboxTested && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleSubmitBackupToSheet}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                    >
+                      Save Backup to Faculty Sheet
+                    </button>
+                  )}
+                </div>
 
                 <button
                   type="button"
@@ -1385,6 +1464,22 @@ export const StudentWorkbench: React.FC<Props> = ({
                   Open PR → {student.moduleBranch}
                 </button>
               </div>
+
+              {pushPermissionBlocked && (
+                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-950 space-y-1">
+                  <div className="font-bold">How to fix &quot;Resource not accessible by personal access token&quot;:</div>
+                  <ol className="list-decimal pl-4 space-y-0.5">
+                    <li>Open GitHub notifications/email and accept the Faculty Collaborator invitation for this repository.</li>
+                    <li>
+                      In GitHub <strong>Settings → Developer settings → Fine-grained tokens</strong>, select{' '}
+                      <strong>Only select repositories</strong> ({repoUrlInput.replace('https://github.com/', '')}) and set{' '}
+                      <strong>Contents: Read and write</strong> &amp; <strong>Pull requests: Read and write</strong> — or create a{' '}
+                      <strong>Classic PAT</strong> (<span className="font-mono">ghp_...</span>) with the <strong>repo</strong> scope checked.
+                    </li>
+                    <li>Click the repository button in the top-right header to paste your updated PAT (your code draft is auto-saved).</li>
+                  </ol>
+                </div>
+              )}
             </div>
           </div>
         </div>

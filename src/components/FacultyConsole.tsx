@@ -564,17 +564,31 @@ export const FacultyConsole: React.FC<Props> = ({
         }
 
         setProgressText('Pushing starter files to main...');
+        let skippedWorkflow = false;
         for (let i = 0; i < REPO_STARTER_FILES.length; i++) {
           const p = REPO_STARTER_FILES[i];
           if (refFiles[p]) {
             setProgressText(`Committing ${p} (${i + 1}/${REPO_STARTER_FILES.length})...`);
-            await putFileContent(
-              githubConfig,
-              p,
-              refFiles[p],
-              `chore: add starter file ${p}`,
-              'main'
-            );
+            try {
+              await putFileContent(
+                githubConfig,
+                p,
+                refFiles[p],
+                `chore: add starter file ${p}`,
+                'main'
+              );
+            } catch (fileErr) {
+              if (
+                p.startsWith('.github/workflows/') &&
+                fileErr instanceof Error &&
+                (fileErr.message.toLowerCase().includes('workflow') ||
+                  fileErr.message.toLowerCase().includes('personal access token'))
+              ) {
+                skippedWorkflow = true;
+                continue;
+              }
+              throw fileErr;
+            }
           }
         }
 
@@ -587,7 +601,9 @@ export const FacultyConsole: React.FC<Props> = ({
         await refreshRepoData();
         setStatusMsg({
           type: 'success',
-          text: 'Initialized starter files and 3 module branches (module-login, module-doctor, module-patient) on GitHub.',
+          text: skippedWorkflow
+            ? 'Initialized starter files and 3 module branches (module-login, module-doctor, module-patient) on GitHub. Skipped .github/workflows/ci.yml because your PAT lacks Workflows permission.'
+            : 'Initialized starter files and 3 module branches (module-login, module-doctor, module-patient) on GitHub.',
         });
       } else {
         const state = await initializeLocalLabRepo(loadAssignments());

@@ -82,6 +82,18 @@ function sanitizeToken(token: string): string {
   return token.replace(/[^\x21-\x7E]/g, '').trim();
 }
 
+export function isPatPermissionError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  return (
+    msg.includes('resource not accessible by personal access token') ||
+    msg.includes('refusing to allow') ||
+    msg.includes('lacks push permission') ||
+    msg.includes('collaborator') ||
+    msg.includes('write permission')
+  );
+}
+
 async function ghFetch<T>(
   cfg: GitHubConfig,
   endpoint: string,
@@ -129,6 +141,21 @@ async function ghFetch<T>(
       if (data?.message) errMsg = data.message;
     } catch {
       // ignore JSON parse failure
+    }
+    const lower = errMsg.toLowerCase();
+    if (
+      res.status === 403 &&
+      (lower.includes('resource not accessible by personal access token') ||
+        lower.includes('refusing to allow'))
+    ) {
+      if (endpoint.includes('.github/workflows')) {
+        throw new Error(
+          `GitHub blocked workflow file update (${errMsg}). Enable "Workflows: Read and write" on your Fine-grained PAT (or check "workflow" scope on a Classic PAT).`
+        );
+      }
+      throw new Error(
+        `GitHub rejected write access (403: ${errMsg}). Fix: (1) Accept the Faculty Collaborator invitation for ${cfg.owner}/${cfg.repo} on GitHub, and (2) In your Fine-grained PAT, select Repository access -> Only select repositories (${cfg.owner}/${cfg.repo}) with Contents: Read and write + Pull requests: Read and write — or generate a Classic PAT (ghp_...) with the "repo" scope checked.`
+      );
     }
     throw new Error(errMsg);
   }
