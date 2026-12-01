@@ -56,7 +56,40 @@ export const SubmissionPdfReport: React.FC<Props> = ({
         </button>
       </div>
 
-      <article className="space-y-6 rounded-xl border border-slate-200 bg-white p-8">
+      {/* PAGE 1: Official Cover Front Page */}
+      <article className="cover-page-print mb-8 flex min-h-[980px] flex-col justify-between rounded-xl border border-slate-200 bg-white px-10 py-14 text-center print:mb-0 print:rounded-none print:border-0">
+        <div className="flex justify-center pt-4">
+          <img
+            src="./assets/hits-header-logo.jpg"
+            alt="Hindustan Institute of Technology & Science (Deemed to be University)"
+            className="h-auto w-full max-w-[520px] object-contain"
+          />
+        </div>
+
+        <div className="my-auto space-y-14 py-10">
+          <div className="space-y-3 text-sm font-semibold tracking-wide text-slate-900 sm:text-base">
+            <div>SUBJECT NAME : INDUSTRY CODING STANDARD WITH WEB SCRIPT AUTOMATION</div>
+            <div>SUBJECT CODE : BCB52005</div>
+          </div>
+
+          <div className="space-y-3 text-base font-bold tracking-wide text-slate-900 sm:text-lg">
+            <div>CONTINUOUS ASSESSMENT-2</div>
+            <div>ANSWER SHEET</div>
+          </div>
+
+          <div className="space-y-2.5 pt-4 text-base font-bold tracking-wide text-slate-900 sm:text-lg">
+            <div className="uppercase">{submission.studentName}</div>
+            <div className="font-mono uppercase">{submission.regNo}</div>
+          </div>
+        </div>
+
+        <div className="pb-2 text-sm font-semibold tracking-wider text-slate-900">
+          DEC-2026
+        </div>
+      </article>
+
+      {/* PAGE 2+: Evaluation Rubric, Source Code & Output */}
+      <article className="space-y-6 rounded-xl border border-slate-200 bg-white p-8 print:rounded-none print:border-0 print:p-2">
         <div className="border-b border-slate-200 pb-4">
           <div className="text-xs font-semibold uppercase tracking-wider text-teal-800">
             MCA Practical Lab Record · PatientTracker HTML5 / CSS3 / JS

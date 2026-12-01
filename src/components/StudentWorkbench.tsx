@@ -9,7 +9,6 @@ import {
   FileText,
   FolderGit2,
   GitBranch,
-  GitCommitHorizontal,
   GitPullRequest,
   Lock,
   LogOut,
@@ -116,7 +115,6 @@ export const StudentWorkbench: React.FC<Props> = ({
   const [repoFiles, setRepoFiles] = useState<Record<string, string>>({});
 
   const [branchReady, setBranchReady] = useState(false);
-  const [commitType, setCommitType] = useState<'feat' | 'fix' | 'style'>('feat');
   const [commitSummary, setCommitSummary] = useState('');
 
   const [previewRole, setPreviewRole] = useState<'Admin' | 'Clerk' | 'Doctor' | 'Patient'>('Doctor');
@@ -170,6 +168,20 @@ export const StudentWorkbench: React.FC<Props> = ({
       null
     );
   }, [submissions, student]);
+
+  const commitType = useMemo<'feat' | 'fix' | 'style'>(() => {
+    if (!student) return 'feat';
+    if (currentSubmission?.status === 'Needs Revision') return 'fix';
+    const branch = student.branchName.toLowerCase();
+    const file = student.filePath.toLowerCase();
+    if (file.endsWith('.css') || branch.includes('-styles') || branch.includes('-css')) {
+      return 'style';
+    }
+    if (branch.includes('-error') || branch.includes('-check') || branch.includes('-fix')) {
+      return 'fix';
+    }
+    return 'feat';
+  }, [student, currentSubmission?.status]);
 
   // Preload reference files so PDF rendered preview works right after login
   useEffect(() => {
@@ -530,6 +542,17 @@ export const StudentWorkbench: React.FC<Props> = ({
       return;
     }
 
+    if (
+      !options?.overrideTarget &&
+      pushPermissionBlocked &&
+      repoAccessDiag?.tokenType === 'classic' &&
+      repoAccessDiag?.hasRepoScope &&
+      repoAccessDiag?.authenticatedUser
+    ) {
+      await handleForkAndPushAndPr();
+      return;
+    }
+
     const activeFileContent =
       options?.overrideTarget === 'assigned' && options.overrideContent !== undefined
         ? options.overrideContent
@@ -545,6 +568,7 @@ export const StudentWorkbench: React.FC<Props> = ({
     try {
       const parsed = parseGitHubRepoUrl(repoUrlInput);
       const token = studentTokenInput.trim() || githubConfig?.token || '';
+      const prTitle = `${student.regNo}: ${student.exerciseTitle}`;
 
       if (parsed && token) {
         const cfg: GitHubConfig = { owner: parsed.owner, repo: parsed.repo, token };
@@ -615,15 +639,40 @@ export const StudentWorkbench: React.FC<Props> = ({
           }
         }
 
+        let prNotice = '';
+        try {
+          const branches = await listBranches(cfg);
+          const targetBase = branches.some((b) => b.name === student.moduleBranch)
+            ? student.moduleBranch
+            : branches.find((b) => b.name === 'main')?.name ||
+              branches.find((b) => b.name === 'master')?.name ||
+              student.moduleBranch;
+          const pr = await createPullRequest(
+            cfg,
+            prTitle,
+            student.branchName,
+            targetBase,
+            `Submitted by ${student.name} (${student.regNo}) for \`${student.filePath}\`.`
+          );
+          prNotice = ` and opened PR #${pr.number} → ${targetBase}`;
+        } catch (prErr) {
+          const msg = prErr instanceof Error ? prErr.message.toLowerCase() : '';
+          if (msg.includes('pull request already exists')) {
+            prNotice = ` and updated open PR → ${student.moduleBranch}`;
+          } else {
+            throw prErr;
+          }
+        }
+
         setPushPermissionBlocked(false);
         const sheetRes = await saveSubmissionRecord(activeFileContent);
         setBanner({
           type: 'success',
           text: sheetRes.syncedToSheet
-            ? `Pushed ${student.filePath} to GitHub branch "${student.branchName}" and synced your submission to Google Sheet.`
+            ? `Pushed ${student.filePath} to GitHub branch "${student.branchName}"${prNotice}, and synced to Google Sheet.`
             : sheetRes.reason === 'no_url'
-              ? `Pushed ${student.filePath} to GitHub branch "${student.branchName}". Faculty can evaluate directly from GitHub (attach ?sheet= URL in Student Portal Link to also log to Google Sheet).`
-              : `Pushed ${student.filePath} to GitHub branch "${student.branchName}" (faculty can pull directly from GitHub; Google Sheet sync failed).`,
+              ? `Pushed ${student.filePath} to GitHub branch "${student.branchName}"${prNotice}. Faculty can evaluate directly from GitHub.`
+              : `Pushed ${student.filePath} to GitHub branch "${student.branchName}"${prNotice} (Google Sheet sync failed).`,
         });
       } else {
         const state = loadLocalLabState();
@@ -669,6 +718,31 @@ export const StudentWorkbench: React.FC<Props> = ({
           ...(state.commitsByBranch[student.branchName] || []),
           commitObj,
         ];
+
+        const existingPr = state.pullRequests.find(
+          (p) => p.headBranch === student.branchName && p.status === 'open'
+        );
+        let localPrNum = existingPr?.number;
+        if (!existingPr) {
+          localPrNum = state.pullRequests.reduce((m, p) => Math.max(m, p.number), 0) + 1;
+          state.pullRequests.push({
+            number: localPrNum,
+            title: prTitle,
+            headBranch: student.branchName,
+            baseBranch: student.moduleBranch,
+            author: `${student.name} (${student.regNo})`,
+            rollNo: student.rollNo,
+            status: 'open',
+            ciPassed: true,
+            hasConflict: false,
+            commits: state.commitsByBranch[student.branchName] || [],
+            reviews: [],
+            createdAt: new Date().toISOString(),
+          });
+        } else {
+          existingPr.commits = state.commitsByBranch[student.branchName] || [];
+        }
+
         saveLocalLabState(state);
         setLocalState({ ...state });
         setClonedFileSha(activeFileContent);
@@ -680,8 +754,8 @@ export const StudentWorkbench: React.FC<Props> = ({
         setBanner({
           type: 'success',
           text: sheetRes.syncedToSheet
-            ? `Committed & pushed ${student.filePath} to "${student.branchName}" (${commitObj.id}) and synced to Google Sheet.`
-            : `Committed & pushed ${student.filePath} to "${student.branchName}" (${commitObj.id}) and saved locally.`,
+            ? `Pushed ${student.filePath} to "${student.branchName}" (${commitObj.id}), opened PR #${localPrNum} → ${student.moduleBranch}, and synced to Google Sheet.`
+            : `Pushed ${student.filePath} to "${student.branchName}" (${commitObj.id}) and opened PR #${localPrNum} → ${student.moduleBranch}.`,
         });
       }
     } catch (err) {
@@ -690,7 +764,7 @@ export const StudentWorkbench: React.FC<Props> = ({
       }
       setBanner({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Push failed.',
+        text: err instanceof Error ? err.message : 'Push & PR failed.',
       });
     } finally {
       setBusy(false);
@@ -865,74 +939,6 @@ export const StudentWorkbench: React.FC<Props> = ({
       overrideContent: nextContent,
       forceRemoteSha: sha,
     });
-  }
-
-  async function handleOpenPullRequest() {
-    if (!student) return;
-    setBusy(true);
-    setBanner(null);
-    try {
-      const parsed = parseGitHubRepoUrl(repoUrlInput);
-      const token = studentTokenInput.trim() || githubConfig?.token || '';
-      const prTitle = `${student.regNo}: ${student.exerciseTitle}`;
-
-      if (parsed && token) {
-        const cfg: GitHubConfig = { owner: parsed.owner, repo: parsed.repo, token };
-        const pr = await createPullRequest(
-          cfg,
-          prTitle,
-          student.branchName,
-          student.moduleBranch,
-          `Submitted by ${student.name} (${student.regNo}) for \`${student.filePath}\`.`
-        );
-        await saveSubmissionRecord(assignedCode);
-        setBanner({
-          type: 'success',
-          text: `Pull Request #${pr.number} opened: ${student.branchName} -> ${student.moduleBranch}.`,
-        });
-      } else {
-        const state = loadLocalLabState();
-        const existing = state.pullRequests.find(
-          (p) => p.headBranch === student.branchName && p.status === 'open'
-        );
-        if (existing) {
-          setBanner({
-            type: 'info',
-            text: `Pull Request #${existing.number} is already open for ${student.branchName}.`,
-          });
-          setBusy(false);
-          return;
-        }
-        const nextNum = state.pullRequests.reduce((m, p) => Math.max(m, p.number), 0) + 1;
-        state.pullRequests.push({
-          number: nextNum,
-          title: prTitle,
-          headBranch: student.branchName,
-          baseBranch: student.moduleBranch,
-          author: `${student.name} (${student.regNo})`,
-          rollNo: student.rollNo,
-          status: 'open',
-          ciPassed: true,
-          hasConflict: false,
-          commits: state.commitsByBranch[student.branchName] || [],
-          reviews: [],
-          createdAt: new Date().toISOString(),
-        });
-        saveLocalLabState(state);
-        setLocalState({ ...state });
-        setBanner({
-          type: 'success',
-          text: `Pull Request #${nextNum} opened targeting "${student.moduleBranch}".`,
-        });
-      }
-    } catch (err) {
-      setBanner({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to open Pull Request.',
-      });
-    } finally {
-      setBusy(false);
-    }
   }
 
   function blockClipboardAction(e: React.SyntheticEvent, label: string) {
@@ -1611,13 +1617,15 @@ export const StudentWorkbench: React.FC<Props> = ({
                 <div className="sm:col-span-3">
                   <select
                     value={commitType}
-                    onChange={(e) => setCommitType(e.target.value as 'feat' | 'fix' | 'style')}
-                    aria-label="Conventional commit prefix"
-                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs font-semibold text-slate-900"
+                    disabled
+                    aria-readonly="true"
+                    title="Auto-selected from your branch (read-only)"
+                    aria-label="Conventional commit prefix (auto-mapped, read-only)"
+                    className="w-full cursor-not-allowed rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-2 font-mono text-xs font-semibold text-slate-700 focus:outline-none"
                   >
-                    <option value="feat">feat:</option>
-                    <option value="fix">fix:</option>
-                    <option value="style">style:</option>
+                    <option value="feat">feat: (auto)</option>
+                    <option value="fix">fix: (auto)</option>
+                    <option value="style">style: (auto)</option>
                   </select>
                 </div>
                 <div className="sm:col-span-9">
@@ -1635,38 +1643,12 @@ export const StudentWorkbench: React.FC<Props> = ({
                 <p className="mt-2 text-[11px] font-medium text-amber-700">
                   Complete {!hasContribEntry ? 'Step 2 (Add Roll No to CONTRIBUTORS.txt)' : ''}
                   {!hasContribEntry && !sandboxTested ? ' and ' : ''}
-                  {!sandboxTested ? 'Step 3 (Run & Verify in Local Sandbox)' : ''} to unlock Push.
+                  {!sandboxTested ? 'Step 3 (Run & Verify in Local Sandbox)' : ''} to unlock Auto Git Push &amp; Open PR.
                 </p>
               )}
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={busy || !hasContribEntry || !sandboxTested}
-                    onClick={() => executePush()}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <GitCommitHorizontal className="h-3.5 w-3.5" />
-                    {busy ? 'Pushing...' : `Push to ${student.branchName}`}
-                  </button>
-
-                  {pushPermissionBlocked &&
-                    hasContribEntry &&
-                    sandboxTested &&
-                    repoAccessDiag?.tokenType === 'classic' &&
-                    repoAccessDiag?.hasRepoScope && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={handleForkAndPushAndPr}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-60"
-                      >
-                        <GitPullRequest className="h-3.5 w-3.5" />
-                        Fork &amp; Push + Open PR
-                      </button>
-                    )}
-
                   {pushPermissionBlocked && hasContribEntry && sandboxTested && (
                     <button
                       type="button"
@@ -1681,42 +1663,16 @@ export const StudentWorkbench: React.FC<Props> = ({
 
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={handleOpenPullRequest}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                  disabled={busy || !hasContribEntry || !sandboxTested}
+                  onClick={() => executePush()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <GitPullRequest className="h-3.5 w-3.5" />
-                  Open PR → {student.moduleBranch}
+                  {busy
+                    ? 'Pushing & Opening PR...'
+                    : `Auto Git Push & Open PR → ${student.moduleBranch}`}
                 </button>
               </div>
-
-              {pushPermissionBlocked && (
-                <div className="mt-3 space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-950">
-                  <div className="font-bold">
-                    {repoAccessDiag?.tokenType === 'fine-grained'
-                      ? 'Why your Fine-grained PAT is read-only even with all Read & Write permissions enabled:'
-                      : 'How to enable GitHub Push permissions:'}
-                  </div>
-                  {repoAccessDiag?.diagnosticMessage && (
-                    <p className="text-amber-900">{repoAccessDiag.diagnosticMessage}</p>
-                  )}
-                  <ol className="list-decimal space-y-0.5 pl-4">
-                    <li>
-                      In GitHub, go to{' '}
-                      <strong>Settings → Developer settings → Personal access tokens → Tokens (classic)</strong> →{' '}
-                      <strong>Generate new token (classic)</strong> and check the top-level <strong>repo</strong> scope (generates <span className="font-mono">ghp_...</span>).
-                    </li>
-                    <li>
-                      Accept the Faculty Collaborator invitation for{' '}
-                      <span className="font-mono">{repoUrlInput.replace('https://github.com/', '')}</span> (or, with a Classic PAT, click{' '}
-                      <strong>Fork &amp; Push + Open PR</strong> above after Step 3).
-                    </li>
-                    <li>
-                      Click the repository button in the top-right header to paste your Classic PAT (your code draft is auto-saved).
-                    </li>
-                  </ol>
-                </div>
-              )}
             </div>
           </div>
         </div>
