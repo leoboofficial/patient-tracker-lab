@@ -3,9 +3,11 @@ import JSZip from 'jszip';
 import {
   AlertCircle,
   BookOpen,
+  Calendar,
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Copy,
   Download,
   FileSpreadsheet,
@@ -60,6 +62,8 @@ import {
   RubricCriterion,
   StudentRecord,
   SubmissionRecord,
+  evaluatePortalWindow,
+  fromDateTimeLocalValue,
   getFacultyAuth,
   getRubricMaxTotal,
   loadLabSettings,
@@ -70,15 +74,18 @@ import {
   recordSubmissionToSheetAndLocal,
   resolveStudentBranchName,
   saveLabSettings,
+  savePortalScheduleToSheetAndLocal,
   saveRubricToSheetAndLocal,
   saveStudentRoster,
   saveSubmissions,
   sendFacultyOtp,
   sha256Hex,
+  syncPortalScheduleFromGoogleSheet,
   syncRosterFromGoogleSheet,
   syncRubricFromGoogleSheet,
   syncSubmissionsFromGitHub,
   syncSubmissionsFromGoogleSheet,
+  toDateTimeLocalValue,
   updateFacultyPassword,
 } from '@/src/lib/sheetsAndAuth';
 import { LabManualModal } from '@/src/components/LabManualModal';
@@ -132,6 +139,12 @@ export const FacultyConsole: React.FC<Props> = ({
   );
   const [prefixBranchWithProgram, setPrefixBranchWithProgram] = useState<boolean>(() =>
     Boolean(loadLabSettings().prefixBranchWithProgram)
+  );
+  const [portalOpenInput, setPortalOpenInput] = useState<string>(() =>
+    toDateTimeLocalValue(loadLabSettings().portalOpenAt)
+  );
+  const [portalCloseInput, setPortalCloseInput] = useState<string>(() =>
+    toDateTimeLocalValue(loadLabSettings().portalCloseAt)
   );
   const [newProgName, setNewProgName] = useState('');
   const [newProgRepo, setNewProgRepo] = useState('');
@@ -212,7 +225,7 @@ export const FacultyConsole: React.FC<Props> = ({
 
   async function handleSyncFromSheet(
     scriptUrlOverride?: string,
-    options?: { quietIfNeedsScriptUpdate?: boolean }
+    options?: { quietIfNeedsScriptUpdate?: boolean; skipScheduleSync?: boolean }
   ) {
     const targetUrl = (scriptUrlOverride ?? appsScriptInput ?? loadLabSettings().appsScriptUrl).trim();
     if (!targetUrl) {
@@ -226,15 +239,22 @@ export const FacultyConsole: React.FC<Props> = ({
     }
     setSheetSyncBusy(true);
     try {
-      const [rosterResult, syncedSubs, syncedRubric] = await Promise.all([
+      const [rosterResult, syncedSubs, syncedRubric, syncedSchedule] = await Promise.all([
         syncRosterFromGoogleSheet(targetUrl),
         syncSubmissionsFromGoogleSheet(targetUrl),
         syncRubricFromGoogleSheet(targetUrl),
+        options?.skipScheduleSync
+          ? Promise.resolve(null)
+          : syncPortalScheduleFromGoogleSheet(targetUrl),
       ]);
       setSubmissions(syncedSubs);
       if (syncedRubric) {
         setRubricCriteria(syncedRubric);
         setDraftCriteria(syncedRubric.map((c) => ({ ...c })));
+      }
+      if (syncedSchedule && !options?.skipScheduleSync) {
+        setPortalOpenInput(toDateTimeLocalValue(syncedSchedule.portalOpenAt));
+        setPortalCloseInput(toDateTimeLocalValue(syncedSchedule.portalCloseAt));
       }
       if (rosterResult.synced) {
         setRoster(rosterResult.roster);
@@ -514,6 +534,16 @@ export const FacultyConsole: React.FC<Props> = ({
       ? `https://github.com/${parsed.owner}/${parsed.repo}`
       : cleanedRepo;
 
+    const openIso = fromDateTimeLocalValue(portalOpenInput);
+    const closeIso = fromDateTimeLocalValue(portalCloseInput);
+    if (openIso && closeIso && Date.parse(closeIso) <= Date.parse(openIso)) {
+      setStatusMsg({
+        type: 'error',
+        text: 'Portal Closing Date & Time must be later than the Opening Date & Time.',
+      });
+      return;
+    }
+
     const cleanedProgramRepos: Record<string, string> = {};
     for (const [prog, url] of Object.entries(programRepos)) {
       const pKey = prog.trim();
@@ -526,10 +556,13 @@ export const FacultyConsole: React.FC<Props> = ({
     }
 
     const nextSettings = {
+      ...loadLabSettings(),
       repoUrl: normalizedRepo,
       appsScriptUrl: cleanedScript,
       programRepos: cleanedProgramRepos,
       prefixBranchWithProgram,
+      portalOpenAt: openIso,
+      portalCloseAt: closeIso,
     };
     saveLabSettings(nextSettings);
     setRepoUrlInput(normalizedRepo);
@@ -561,13 +594,28 @@ export const FacultyConsole: React.FC<Props> = ({
     }
 
     if (cleanedScript) {
-      await handleSyncFromSheet(cleanedScript);
+      await savePortalScheduleToSheetAndLocal(openIso, closeIso, cleanedScript);
+      await handleSyncFromSheet(cleanedScript, { skipScheduleSync: true });
     } else {
+      const winSummary = evaluatePortalWindow(nextSettings);
       setStatusMsg({
         type: 'success',
-        text: 'Saved GitHub Repository Link, Program mappings, and Sheet configuration. Students will receive read-only repo & branch mappings on login.',
+        text: `Saved GitHub Repository Link, Program mappings, and Portal Schedule (${winSummary.hasSchedule ? `${winSummary.openLabel} -> ${winSummary.closeLabel}` : 'Always Open'}).`,
       });
     }
+  }
+
+  async function handleClearPortalSchedule() {
+    setPortalOpenInput('');
+    setPortalCloseInput('');
+    const cleanedScript = appsScriptInput.trim() || loadLabSettings().appsScriptUrl;
+    const res = await savePortalScheduleToSheetAndLocal('', '', cleanedScript);
+    setStatusMsg({
+      type: 'success',
+      text: res.syncedToSheet
+        ? 'Cleared student portal open/close schedule (Always Open) and synced to Google Sheet.'
+        : 'Cleared student portal open/close schedule (Always Open).',
+    });
   }
 
   function getStudentPortalUrl(): string {
@@ -592,6 +640,14 @@ export const FacultyConsole: React.FC<Props> = ({
     }
     if (prefixBranchWithProgram) {
       params.set('pprefix', '1');
+    }
+    const openIso = fromDateTimeLocalValue(portalOpenInput);
+    const closeIso = fromDateTimeLocalValue(portalCloseInput);
+    if (openIso) {
+      params.set('openAt', openIso);
+    }
+    if (closeIso) {
+      params.set('closeAt', closeIso);
     }
     if (JSON.stringify(rubricCriteria) !== JSON.stringify(DEFAULT_RUBRIC_CRITERIA)) {
       params.set('rubric', JSON.stringify(rubricCriteria));
@@ -1696,6 +1752,91 @@ export const FacultyConsole: React.FC<Props> = ({
                   </div>
                 </div>
               </div>
+
+              {(() => {
+                const draftWindow = evaluatePortalWindow({
+                  portalOpenAt: fromDateTimeLocalValue(portalOpenInput),
+                  portalCloseAt: fromDateTimeLocalValue(portalCloseInput),
+                });
+                return (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                        <Calendar className="h-3.5 w-3.5 text-teal-700" />
+                        Student Portal Opening &amp; Closing Schedule
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                            !draftWindow.hasSchedule
+                              ? 'bg-slate-200 text-slate-700'
+                              : draftWindow.state === 'open'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : draftWindow.state === 'before_open'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-red-100 text-red-700'
+                          }`}
+                        >
+                          <Clock className="h-3 w-3" />
+                          {!draftWindow.hasSchedule
+                            ? 'Always Open'
+                            : draftWindow.state === 'open'
+                              ? 'Currently Open'
+                              : draftWindow.state === 'before_open'
+                                ? 'Scheduled'
+                                : 'Closed'}
+                        </span>
+                        {(portalOpenInput || portalCloseInput) && (
+                          <button
+                            type="button"
+                            onClick={handleClearPortalSchedule}
+                            className="text-[11px] font-semibold text-slate-600 underline hover:text-slate-900"
+                          >
+                            Clear (Always Open)
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label
+                          className="mb-1 block text-[11px] font-semibold text-slate-700"
+                          htmlFor="portalOpenAt"
+                        >
+                          Opening Date &amp; Time
+                        </label>
+                        <input
+                          id="portalOpenAt"
+                          type="datetime-local"
+                          value={portalOpenInput}
+                          onChange={(e) => setPortalOpenInput(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          className="mb-1 block text-[11px] font-semibold text-slate-700"
+                          htmlFor="portalCloseAt"
+                        >
+                          Closing Date &amp; Time
+                        </label>
+                        <input
+                          id="portalCloseAt"
+                          type="datetime-local"
+                          value={portalCloseInput}
+                          onChange={(e) => setPortalCloseInput(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-slate-600">
+                      Students can edit code, push to GitHub/PR, and save submissions to the Google Sheet only within this timeframe. Saved to your Google Sheet (<span className="font-mono">portal_settings</span>) and embedded in the Student Portal URL when you click <strong>Save Lab Settings</strong>.
+                    </p>
+                  </div>
+                );
+              })()}
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button

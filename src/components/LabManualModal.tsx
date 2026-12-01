@@ -20,18 +20,18 @@ const FACULTY_SECTIONS = [
         ],
       },
       {
-        title: 'Step 02 — Generate Faculty Classic PAT',
+        title: 'Step 02 — Generate Faculty Classic PAT (repo + workflow Scopes)',
         items: [
           'Go to GitHub.com → Profile picture → Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic).',
           'Set a Note (e.g., PatientTracker Faculty Admin) and Expiration.',
-          'Check the top-level "repo" scope and copy the generated token (ghp_...).',
+          'Check the top-level "repo" scope AND the "workflow" scope (needed to push .github/workflows/ci.yml), then copy the generated token (ghp_...).',
         ],
       },
       {
         title: 'Step 03 — Invite Students as Collaborators',
         items: [
           'Open your lab repository (or GitHub Organization) → Settings → Collaborators → Add people.',
-          'Add each student’s GitHub username or email and instruct them to accept the collaboration invite before pushing.',
+          'Add each student’s GitHub username or email with Write access and instruct them to accept the collaboration invite before pushing.',
         ],
       },
     ],
@@ -47,39 +47,42 @@ const FACULTY_SECTIONS = [
         ],
       },
       {
-        title: 'Step 02 — Configure Repo Link, Program Repos & Sheet Sync (Tab 1)',
+        title: 'Step 02 — Configure Repo Link, Program Repos & Google Sheet Relay (Tab 1)',
         items: [
-          'Under 1. Repo & Sheet Setup, enter the default Student Lab GitHub Repository URL, optional Program-to-Repo mappings (e.g., MCA-BDA, MCA-GenAI), branch prefix toggle, and optional Google Apps Script Web App URL.',
-          'Click Save Lab Settings, then click Copy Student Portal URL to share the pre-configured #/student link (carries repo URL, program mappings, Google Sheet URL, and custom rubric criteria).',
+          'Under 1. Repo & Sheet Setup, enter the default Student Lab GitHub Repository URL, optional Program-to-Repo mappings (e.g., MCA-BDA, MCA-GenAI), branch prefix toggle, optional Student Portal Opening & Closing Date/Time schedule (calendar + time), and optional Google Apps Script Web App URL.',
+          'Expand Google Sheet Apps Script Code (code.js — students + submission + rubric + portal_settings + OTP) anytime to Copy or Download code.js for Apps Script deployment (supports 12-column submission sync, rubric sheet storage, portal open/close enforcement, roster listing, and OTP emails).',
+          'Click Save Lab Settings, click Sync Students from Sheet to load your class roster, and click Copy Student Portal URL to share the pre-configured #/student link (carries repo URL, program mappings, open/close schedule, Google Sheet URL, and custom rubric).',
         ],
       },
       {
-        title: 'Step 03 — Connect Faculty PAT & Initialize Starter Repo + Branches',
+        title: 'Step 03 — Connect Faculty PAT & Initialize Starter Repo + Branches (One-Time Setup)',
         items: [
-          'Click Connect GitHub Repo in the top-right header, enter owner/repo and your Faculty Classic PAT (ghp_...), and connect.',
-          'Click Initialize Starter Repo & 3 Branches — even on an empty GitHub repository, this creates main, pushes starter files, and creates module-login, module-doctor, and module-patient.',
+          'Click Connect GitHub Repo in the top header, enter owner/repo and your Faculty Classic PAT (ghp_...), and connect (status switches from Local Lab Sandbox mode to PAT connected — writes directly to GitHub).',
+          'Click Initialize Starter Repo & 3 Branches — even on an empty GitHub repository, this creates main, commits starter files, and creates module-login, module-doctor, and module-patient.',
+          'Single-Time Per Repository: Once initialized on GitHub, you do NOT need to re-initialize on future logins or after session expiry — simply reconnect your PAT via Connect GitHub Repo when returning.',
         ],
       },
       {
-        title: 'Step 04 — Register Students & Create Mapped Branches (Tab 2)',
+        title: 'Step 04 — Register Students & Mapped Branches (Tab 2)',
         items: [
-          'Under 2. Students & Exercise Mapping, add students (Email, RegNo, Name, Program/Dept, Exercise 01–54), use Bulk Paste CSV, or click Sync Roster from Sheet.',
-          'Return to Tab 1 and click Create Mapped Student Branches so each student has a dedicated stu-XX-... branch.',
+          'Under 2. Students & Exercise Mapping, add students (Email, RegNo, Name, Program/Dept, Exercise 01–54), use Bulk Paste CSV, or Sync Students from Sheet.',
+          'Optionally click Create Mapped Student Branches on Tab 1 to pre-create all stu-XX-... branches (otherwise each student’s branch is auto-created on their first push).',
         ],
       },
       {
-        title: 'Step 05 — Customize Rubric & Evaluate Submissions (Tab 3)',
+        title: 'Step 05 — Customize Rubric, Sync Submissions & Evaluate (Tab 3)',
         items: [
-          'Under 3. Submissions & Rubric, click Edit Rubric & Marks to customize criteria labels, add/remove criteria, adjust max marks, or reset to the default 50-mark rubric.',
-          'Click Sync from GitHub & Sheet to pull student commits, open PRs (including cross-repo fork PRs), and Google Sheet entries.',
-          'Click Evaluate on any row to inspect Source Code and Live Rendered Output, score each active rubric criterion, add Faculty Remarks, set Status to Evaluated (Unlock Student PDF), and save.',
-          'Click PDF on any evaluated row to view/print the student’s Hard-Copy Lab Record PDF (with Front Cover Page), or click Export Gradebook (.csv) for marks matching your active rubric.',
+          'Under 3. Submissions & Rubric, click Edit Rubric & Marks to rename/add/remove criteria, change max marks, or reset to the default 50-mark rubric (syncs to the Google Sheet rubric tab).',
+          'Use Sync from Sheet to mirror current Google Sheet rows cleanly (rows deleted in Google Sheets stay removed), or use Pull from GitHub to pull code directly from student branches & Pull Requests (including cross-repo fork PRs).',
+          'Click Evaluate / Edit Evaluation on any row to inspect Source Code and Live Rendered Output, score each active rubric criterion, add Faculty Remarks, set Status to Evaluated (Unlock Student PDF) or Needs Revision, and save.',
+          'Click PDF on evaluated rows to view/print the student’s Hard-Copy Lab Record PDF (with HITS Cover Front Page), or click Export Gradebook (.csv) for dynamic rubric marks.',
         ],
       },
       {
         title: 'Step 06 — Review PRs & Merge Module Branches → main (Tab 4)',
         items: [
-          'Review and merge open student Pull Requests into module-login, module-doctor, and module-patient, then click Merge 3 Module Branches → main.',
+          'Under 4. PRs & Module Merges, review student Pull Requests and click Merge PR (or review diffs and merge on GitHub) to merge into module-login, module-doctor, and module-patient.',
+          'At the end of the lab, click Merge 3 Module Branches → main to integrate all 3 module branches into main.',
         ],
       },
     ],
@@ -113,7 +116,7 @@ const STUDENT_SECTIONS = [
         items: [
           'Under Repository permissions → choose Contents = Read and write, choose Pull requests = Read and write → generate token (copy the token link/value).',
           'Classic PAT (Recommended for Organization / Faculty Repositories): Open GitHub Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic). Check the top-level repo scope (generating a ghp_... token) and paste it into the portal.',
-          'Tip: If a Fine-grained token stays read-only on an organization/faculty repository, use the Classic PAT (ghp_... with repo scope) or click Auto Git Push & Open PR to submit via automatic fork + cross-repository Pull Request.',
+          'Tip: Once your faculty has initialized the starter repository, a Classic PAT (ghp_... with repo scope) can also submit via automatic fork + cross-repository Pull Request even while waiting for collaborator access. (An uninitialized 0-commit repo requires faculty initialization or accepted collaborator access first.)',
         ],
       },
     ],
@@ -136,31 +139,34 @@ const STUDENT_SECTIONS = [
         ],
       },
       {
-        title: 'Step 03 — Code Assigned Exercise & Update CONTRIBUTORS.txt',
+        title: 'Step 03 — Code Assigned Exercise, Save Code Draft & Update CONTRIBUTORS.txt',
         items: [
           'Write your HTML5/CSS3/JS code in the Step 1 editor tab (copy/paste is disabled; check the read-only shared/storage.js tab and Form Elements & Field Guide panel for data keys and fields).',
-          'In Step 2 below the editor, enter your Roll Number / RegNo and click Add to CONTRIBUTORS.txt.',
+          'Click Save Code (or press Ctrl+S / Cmd+S) anytime to save your current code, CONTRIBUTORS.txt, and commit summary to browser storage (also auto-saved on sign-out or tab close) so you can resume right where you left off after logging back in.',
+          'In Step 2 below the editor, enter your Roll Number / RegNo and click Add Roll No to CONTRIBUTORS.txt.',
         ],
       },
       {
         title: 'Step 04 — Test & Verify Output in Local Sandbox (Step 3)',
         items: [
-          'Choose the required Role in Live Output (Clerk / Doctor / Patient) and click Run & Verify in Local Sandbox to preview and verify your page before pushing.',
+          'Choose the required Role in Live Output (Admin / Clerk / Doctor / Patient) and click Run & Verify in Local Sandbox to preview and verify your page before pushing.',
         ],
       },
       {
         title: 'Step 05 — Auto Git Push & Open PR (Step 4)',
         items: [
-          'The conventional commit prefix (feat:, fix:, or style:) is auto-selected and read-only based on your branch status.',
-          'Review the commit message and click Auto Git Push & Open PR → your module branch. This commits your assigned file + CONTRIBUTORS.txt, pushes to your student branch (or forks & pushes if needed), opens/updates your Pull Request, and syncs your submission.',
+          'The conventional commit prefix (feat:, fix:, or style:) is auto-selected and read-only based on your branch and status.',
+          'Enter a short commit summary and click Auto Git Push & Open PR → your module branch. The portal re-checks collaborator access, pushes your assigned file + CONTRIBUTORS.txt, opens/updates your Pull Request, and syncs to the Faculty Google Sheet.',
+          'If your PAT is read-only and the faculty repository is not initialized yet, your code draft and submission are auto-saved and you can click Save Backup to Faculty Sheet while waiting for faculty initialization or collaborator invite acceptance.',
+          'If your faculty set an Opening and Closing Date/Time schedule, code editing, Save Code, GitHub push/PR, and saving to the Faculty Google Sheet are only active within that timeframe (outside the window, the editor becomes read-only while evaluated PDF reports remain viewable).',
           'If a remote conflict is detected, use the side-by-side Conflict Resolver (Use My Version & Push, Keep Remote Version, or Merge Both Lines).',
         ],
       },
       {
-        title: 'Step 06 — Print Hard-Copy Lab Record PDF (With Cover Front Page)',
+        title: 'Step 06 — Print Hard-Copy Lab Record PDF (Locked Until Evaluated)',
         items: [
-          'Inside the Exercise Editor workspace (after connecting your PAT), the Generate PDF Report button stays read-only/locked until faculty evaluation and becomes enabled once your faculty marks your submission Evaluated (use Check Status to refresh).',
-          'Click Generate PDF Report → Print / Save as PDF. Your PDF includes the official Hindustan Institute of Technology & Science Front Page (BCB52005 Continuous Assessment-2), source code, live output verification, rubric marks breakdown, faculty remarks, and verification signature block.',
+          'Inside the Exercise Editor workspace (after connecting your PAT), Generate PDF Report starts read-only/locked (Awaiting Evaluation) and unlocks automatically once faculty grades and marks your submission Evaluated (click Check Status to refresh).',
+          'Once enabled, click Generate PDF Report (or View & Print Lab Record PDF) → Print / Save as PDF. Your PDF includes the official Hindustan Institute of Technology & Science Front Page (BCB52005 Continuous Assessment-2), source code, live output verification, rubric marks breakdown, faculty remarks, and verification signature block.',
         ],
       },
     ],

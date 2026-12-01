@@ -27,6 +27,8 @@ interface ParsedHash {
   pmap: Record<string, string> | null;
   pprefix: boolean | null;
   rubric: RubricCriterion[] | null;
+  openAt: string | null;
+  closeAt: string | null;
 }
 
 function parseHash(hash: string): ParsedHash {
@@ -80,6 +82,8 @@ function parseHash(hash: string): ParsedHash {
     pmap,
     pprefix,
     rubric,
+    openAt: params.has('openAt') ? params.get('openAt') || '' : null,
+    closeAt: params.has('closeAt') ? params.get('closeAt') || '' : null,
   };
 }
 
@@ -94,11 +98,15 @@ function syncSettingsFromHash(parsed: ParsedHash): void {
   const nextPmap = parsed.pmap || existing.programRepos;
   const nextPprefix =
     parsed.pprefix !== null ? parsed.pprefix : existing.prefixBranchWithProgram;
+  const nextOpenAt = parsed.openAt !== null ? parsed.openAt : existing.portalOpenAt;
+  const nextCloseAt = parsed.closeAt !== null ? parsed.closeAt : existing.portalCloseAt;
   if (
     nextRepoUrl !== existing.repoUrl ||
     nextSheet !== existing.appsScriptUrl ||
     parsed.pmap !== null ||
-    parsed.pprefix !== null
+    parsed.pprefix !== null ||
+    parsed.openAt !== null ||
+    parsed.closeAt !== null
   ) {
     saveLabSettings({
       ...existing,
@@ -106,6 +114,8 @@ function syncSettingsFromHash(parsed: ParsedHash): void {
       appsScriptUrl: nextSheet,
       programRepos: nextPmap,
       prefixBranchWithProgram: nextPprefix,
+      portalOpenAt: nextOpenAt,
+      portalCloseAt: nextCloseAt,
     });
   }
   if (parsed.rubric) {
@@ -126,6 +136,8 @@ export default function App() {
         pmap: null,
         pprefix: null,
         rubric: null,
+        openAt: null,
+        closeAt: null,
       };
     }
     if (!window.location.hash) {
@@ -170,11 +182,11 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-40 flex items-center justify-between gap-8 border-b border-slate-200 bg-white px-6 py-3.5">
-        <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+      <header className="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3.5">
+        <span className="font-display text-sm font-bold tracking-tight text-slate-900 sm:text-base lg:text-lg">
           {parsed.route === 'faculty'
             ? 'PatientTracker · Faculty Console'
-            : 'PatientTracker · Student Lab'}
+            : 'BCB52005 Industry Coding Standard with Web Script Automation CA2 Portal'}
         </span>
 
         {showGitHubButton && (

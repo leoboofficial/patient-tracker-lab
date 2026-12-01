@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   FileCode2,
   FileText,
   FolderGit2,
@@ -44,8 +46,10 @@ import {
 } from '@/src/lib/localLabStore';
 import { buildSandboxedPreviewHtml } from '@/src/lib/sandboxPreview';
 import {
+  LabSettings,
   StudentRecord,
   SubmissionRecord,
+  evaluatePortalWindow,
   getRubricMaxTotal,
   loadLabSettings,
   loadRubricCriteria,
@@ -53,6 +57,7 @@ import {
   parseGitHubRepoUrl,
   recordSubmissionToSheetAndLocal,
   resolveRepoForProgram,
+  syncPortalScheduleFromGoogleSheet,
   syncRubricFromGoogleSheet,
   syncSubmissionsFromGoogleSheet,
   verifyStudentWithSheetOrLocal,
@@ -206,6 +211,40 @@ export const StudentWorkbench: React.FC<Props> = ({
   const [evalRefreshBusy, setEvalRefreshBusy] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
+  const [labSettingsState, setLabSettingsState] = useState<LabSettings>(() => loadLabSettings());
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+
+  const portalWindow = useMemo(
+    () => evaluatePortalWindow(labSettingsState, nowTick),
+    [labSettingsState, nowTick]
+  );
+  const isPortalLocked = portalWindow.hasSchedule && portalWindow.state !== 'open';
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTick(Date.now()), 10000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const refreshScheduleOnLoad = () => {
+      const s = loadLabSettings();
+      setLabSettingsState(s);
+      setNowTick(Date.now());
+      if (s.appsScriptUrl.trim()) {
+        syncPortalScheduleFromGoogleSheet(s.appsScriptUrl)
+          .then((res) => {
+            if (res) {
+              setLabSettingsState(loadLabSettings());
+              setNowTick(Date.now());
+            }
+          })
+          .catch(() => {});
+      }
+    };
+    refreshScheduleOnLoad();
+    window.addEventListener('hashchange', refreshScheduleOnLoad);
+    return () => window.removeEventListener('hashchange', refreshScheduleOnLoad);
+  }, []);
 
   const taskMeta = useMemo(() => {
     if (!student) return null;
@@ -263,10 +302,11 @@ export const StudentWorkbench: React.FC<Props> = ({
     onAuthChange?.(Boolean(student));
   }, [student, onAuthChange]);
 
-  // Flush unsaved code automatically on sudden tab close / reload
+  // Flush unsaved code automatically on sudden tab close / reload (only while portal window is open)
   useEffect(() => {
-    if (!student || !cloned) return;
+    if (!student || !cloned || isPortalLocked) return;
     const flushDraft = () => {
+      if (evaluatePortalWindow(loadLabSettings()).state !== 'open') return;
       writeStudentDraft(student.regNo, student.filePath, {
         code: assignedCode,
         contributorsText,
@@ -280,7 +320,7 @@ export const StudentWorkbench: React.FC<Props> = ({
       window.removeEventListener('beforeunload', flushDraft);
       window.removeEventListener('pagehide', flushDraft);
     };
-  }, [student, cloned, assignedCode, contributorsText, commitSummary]);
+  }, [student, cloned, isPortalLocked, assignedCode, contributorsText, commitSummary]);
 
   // Keep faculty repository link & PAT synced from URL params, connected repo modal, or Program mapping
   useEffect(() => {
@@ -361,8 +401,11 @@ export const StudentWorkbench: React.FC<Props> = ({
         const [synced] = await Promise.all([
           syncSubmissionsFromGoogleSheet(latestSettings.appsScriptUrl),
           syncRubricFromGoogleSheet(latestSettings.appsScriptUrl),
+          syncPortalScheduleFromGoogleSheet(latestSettings.appsScriptUrl),
         ]);
         setSubmissions(synced);
+        setLabSettingsState(loadLabSettings());
+        setNowTick(Date.now());
       } else {
         setSubmissions(loadSubmissions());
       }
@@ -381,11 +424,14 @@ export const StudentWorkbench: React.FC<Props> = ({
         const [synced] = await Promise.all([
           syncSubmissionsFromGoogleSheet(latestSettings.appsScriptUrl),
           syncRubricFromGoogleSheet(latestSettings.appsScriptUrl),
+          syncPortalScheduleFromGoogleSheet(latestSettings.appsScriptUrl),
         ]);
         setSubmissions(synced);
       } else {
         setSubmissions(loadSubmissions());
       }
+      setLabSettingsState(loadLabSettings());
+      setNowTick(Date.now());
     } finally {
       setEvalRefreshBusy(false);
     }
@@ -576,9 +622,25 @@ export const StudentWorkbench: React.FC<Props> = ({
     return buildSandboxedPreviewHtml(student.filePath, assignedCode, repoFiles, previewRole);
   }, [student, assignedCode, repoFiles, previewRole, previewKey]);
 
+  async function checkPortalWindowLive(): Promise<ReturnType<typeof evaluatePortalWindow>> {
+    const latest = loadLabSettings();
+    if (latest.appsScriptUrl.trim()) {
+      await syncPortalScheduleFromGoogleSheet(latest.appsScriptUrl).catch(() => null);
+    }
+    const updated = loadLabSettings();
+    setLabSettingsState(updated);
+    const now = Date.now();
+    setNowTick(now);
+    return evaluatePortalWindow(updated, now);
+  }
+
   function appendContributorLine(e?: React.FormEvent) {
     if (e) e.preventDefault();
     if (!student) return;
+    if (isPortalLocked) {
+      setBanner({ type: 'error', text: portalWindow.message });
+      return;
+    }
     const entered = rollEntryInput.trim();
     if (!entered) {
       setBanner({
@@ -611,8 +673,12 @@ export const StudentWorkbench: React.FC<Props> = ({
 
   async function saveSubmissionRecord(
     sourceCodeSnapshot: string
-  ): Promise<{ syncedToSheet: boolean; reason?: 'no_url' | 'network_error' }> {
+  ): Promise<{ syncedToSheet: boolean; reason?: 'no_url' | 'network_error' | 'window_closed' }> {
     if (!student) return { syncedToSheet: false, reason: 'no_url' };
+    const win = await checkPortalWindowLive();
+    if (win.state !== 'open') {
+      return { syncedToSheet: false, reason: 'window_closed' };
+    }
     const prev = currentSubmission;
     const record: SubmissionRecord = {
       id: prev?.id || `sub_${Date.now()}`,
@@ -656,6 +722,11 @@ export const StudentWorkbench: React.FC<Props> = ({
     forceDirectPush?: boolean;
   }) {
     if (!student) return;
+    const liveWindow = await checkPortalWindowLive();
+    if (liveWindow.state !== 'open') {
+      setBanner({ type: 'error', text: liveWindow.message });
+      return;
+    }
     if (!options?.overrideTarget) {
       if (!contributorsText.toLowerCase().includes(student.regNo.toLowerCase())) {
         setBanner({
@@ -933,6 +1004,13 @@ export const StudentWorkbench: React.FC<Props> = ({
     setBusy(true);
     try {
       const sheetRes = await saveSubmissionRecord(assignedCode);
+      if (sheetRes.reason === 'window_closed') {
+        setBanner({
+          type: 'error',
+          text: evaluatePortalWindow(loadLabSettings()).message,
+        });
+        return;
+      }
       setBanner({
         type: 'success',
         text: sheetRes.syncedToSheet
@@ -946,6 +1024,11 @@ export const StudentWorkbench: React.FC<Props> = ({
 
   async function handleForkAndPushAndPr(verifiedDiag?: RepoAccessDiagnostics) {
     if (!student) return;
+    const liveWindow = await checkPortalWindowLive();
+    if (liveWindow.state !== 'open') {
+      setBanner({ type: 'error', text: liveWindow.message });
+      return;
+    }
     if (!contributorsText.toLowerCase().includes(student.regNo.toLowerCase())) {
       setBanner({
         type: 'error',
@@ -1132,6 +1215,12 @@ export const StudentWorkbench: React.FC<Props> = ({
 
   function saveCurrentDraft(options?: { showBanner?: boolean }) {
     if (!student) return;
+    if (isPortalLocked) {
+      if (options?.showBanner) {
+        setBanner({ type: 'error', text: portalWindow.message });
+      }
+      return;
+    }
     const nowIso = new Date().toISOString();
     const saved = writeStudentDraft(student.regNo, student.filePath, {
       code: assignedCode,
@@ -1213,6 +1302,33 @@ export const StudentWorkbench: React.FC<Props> = ({
           {linkedTaskHint && (
             <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
               Assigned File Link: <strong className="font-mono text-slate-900">{linkedTaskHint.filePath}</strong>
+            </div>
+          )}
+
+          {portalWindow.hasSchedule && (
+            <div
+              className={`mt-4 flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
+                portalWindow.state === 'open'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : portalWindow.state === 'before_open'
+                    ? 'border-amber-200 bg-amber-50 text-amber-900'
+                    : 'border-red-200 bg-red-50 text-red-700'
+              }`}
+            >
+              <Calendar className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <div className="font-bold">
+                  {portalWindow.state === 'open'
+                    ? 'Submission Window Open'
+                    : portalWindow.state === 'before_open'
+                      ? 'Submission Window Scheduled (Not Open Yet)'
+                      : 'Submission Window Closed'}
+                </div>
+                <div className="mt-0.5 text-[11px]">
+                  Opens: <strong>{portalWindow.openLabel}</strong> · Closes:{' '}
+                  <strong>{portalWindow.closeLabel}</strong>
+                </div>
+              </div>
             </div>
           )}
 
@@ -1326,6 +1442,30 @@ export const StudentWorkbench: React.FC<Props> = ({
               <strong className="font-mono text-slate-900">{student.filePath}</strong>
             </div>
           </div>
+
+          {portalWindow.hasSchedule && (
+            <div
+              className={`mt-4 flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
+                portalWindow.state === 'open'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : portalWindow.state === 'before_open'
+                    ? 'border-amber-200 bg-amber-50 text-amber-900'
+                    : 'border-red-200 bg-red-50 text-red-700'
+              }`}
+            >
+              <Clock className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <div className="font-bold">
+                  {portalWindow.state === 'open'
+                    ? 'Submission Window Open'
+                    : portalWindow.state === 'before_open'
+                      ? 'Portal Not Open Yet (Read-Only)'
+                      : 'Submission Window Closed (Read-Only)'}
+                </div>
+                <div className="mt-0.5 text-[11px]">{portalWindow.message}</div>
+              </div>
+            </div>
+          )}
 
           {banner && (
             <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
@@ -1576,6 +1716,35 @@ export const StudentWorkbench: React.FC<Props> = ({
           </div>
         )}
 
+        {portalWindow.hasSchedule && (
+          <div
+            className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-xs ${
+              portalWindow.state === 'open'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                : portalWindow.state === 'before_open'
+                  ? 'border-amber-200 bg-amber-50 text-amber-900'
+                  : 'border-red-200 bg-red-50 text-red-700'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 shrink-0" />
+              <span>
+                <strong>
+                  {portalWindow.state === 'open'
+                    ? 'Portal Open'
+                    : portalWindow.state === 'before_open'
+                      ? 'Portal Locked (Not Open Yet)'
+                      : 'Portal Closed (Submission Window Ended)'}
+                </strong>{' '}
+                — {portalWindow.message}
+              </span>
+            </div>
+            <span className="font-mono text-[11px]">
+              {portalWindow.openLabel} → {portalWindow.closeLabel}
+            </span>
+          </div>
+        )}
+
         {currentSubmission?.status === 'Evaluated' && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-950">
             <div>
@@ -1672,17 +1841,20 @@ export const StudentWorkbench: React.FC<Props> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-medium text-slate-500">
                 {activeTab === 'assigned'
-                  ? lastSavedAt
-                    ? `Saved ${lastSavedAt} · Copy/Paste Disabled`
-                    : 'Copy/Paste Disabled'
+                  ? isPortalLocked
+                    ? 'Read-Only (Outside Portal Time Window)'
+                    : lastSavedAt
+                      ? `Saved ${lastSavedAt} · Copy/Paste Disabled`
+                      : 'Copy/Paste Disabled'
                   : 'Locked Reference File'}
               </span>
               {activeTab === 'assigned' && (
                 <>
                   <button
                     type="button"
+                    disabled={isPortalLocked}
                     onClick={() => saveCurrentDraft({ showBanner: true })}
-                    className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold ${
+                    className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                       justSaved
                         ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
                         : 'border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100'
@@ -1697,14 +1869,16 @@ export const StudentWorkbench: React.FC<Props> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={isPortalLocked}
                     onClick={() => {
+                      if (isPortalLocked) return;
                       const starter = taskMeta?.starterCode || '';
                       setAssignedCode(starter);
                       setSandboxTested(false);
                       setLastSavedAt(null);
                       removeStudentDraft(student.regNo, student.filePath);
                     }}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <RotateCcw className="h-3 w-3" />
                     Reset Starter
@@ -1718,7 +1892,10 @@ export const StudentWorkbench: React.FC<Props> = ({
             {activeTab === 'assigned' && (
               <textarea
                 value={assignedCode}
+                readOnly={isPortalLocked}
+                aria-readonly={isPortalLocked}
                 onChange={(e) => {
+                  if (isPortalLocked) return;
                   const next = e.target.value;
                   setAssignedCode(next);
                   setSandboxTested(false);
@@ -1796,14 +1973,16 @@ export const StudentWorkbench: React.FC<Props> = ({
                   <input
                     id="contribRollInput"
                     type="text"
+                    disabled={isPortalLocked}
                     value={rollEntryInput}
                     onChange={(e) => setRollEntryInput(e.target.value)}
                     placeholder={`Enter Roll No / RegNo (e.g., ${String(student.rollNo).padStart(2, '0')} or ${student.regNo})`}
-                    className="min-w-[220px] flex-1 rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs focus:border-teal-700 focus:outline-none"
+                    className="min-w-[220px] flex-1 rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs focus:border-teal-700 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                   />
                   <button
                     type="submit"
-                    className="rounded-lg bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800"
+                    disabled={isPortalLocked}
+                    className="rounded-lg bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Add Roll No to CONTRIBUTORS.txt
                   </button>
@@ -1879,20 +2058,27 @@ export const StudentWorkbench: React.FC<Props> = ({
                 <div className="sm:col-span-9">
                   <input
                     type="text"
+                    disabled={isPortalLocked}
                     value={commitSummary}
                     onChange={(e) => setCommitSummary(e.target.value)}
                     placeholder="describe your change..."
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-700 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                   />
                 </div>
               </div>
 
-              {(!hasContribEntry || !sandboxTested) && (
-                <p className="mt-2 text-[11px] font-medium text-amber-700">
-                  Complete {!hasContribEntry ? 'Step 2 (Add Roll No to CONTRIBUTORS.txt)' : ''}
-                  {!hasContribEntry && !sandboxTested ? ' and ' : ''}
-                  {!sandboxTested ? 'Step 3 (Run & Verify in Local Sandbox)' : ''} to unlock Auto Git Push &amp; Open PR.
+              {isPortalLocked ? (
+                <p className="mt-2 text-[11px] font-semibold text-red-700">
+                  {portalWindow.message}
                 </p>
+              ) : (
+                (!hasContribEntry || !sandboxTested) && (
+                  <p className="mt-2 text-[11px] font-medium text-amber-700">
+                    Complete {!hasContribEntry ? 'Step 2 (Add Roll No to CONTRIBUTORS.txt)' : ''}
+                    {!hasContribEntry && !sandboxTested ? ' and ' : ''}
+                    {!sandboxTested ? 'Step 3 (Run & Verify in Local Sandbox)' : ''} to unlock Auto Git Push &amp; Open PR.
+                  </p>
+                )
               )}
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
@@ -1900,9 +2086,9 @@ export const StudentWorkbench: React.FC<Props> = ({
                   {pushPermissionBlocked && hasContribEntry && sandboxTested && (
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || isPortalLocked}
                       onClick={handleSubmitBackupToSheet}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Save Backup to Faculty Sheet
                     </button>
@@ -1911,14 +2097,18 @@ export const StudentWorkbench: React.FC<Props> = ({
 
                 <button
                   type="button"
-                  disabled={busy || !hasContribEntry || !sandboxTested}
+                  disabled={busy || isPortalLocked || !hasContribEntry || !sandboxTested}
                   onClick={() => executePush()}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <GitPullRequest className="h-3.5 w-3.5" />
                   {busy
                     ? 'Pushing & Opening PR...'
-                    : `Auto Git Push & Open PR → ${student.moduleBranch}`}
+                    : isPortalLocked
+                      ? portalWindow.state === 'before_open'
+                        ? 'Submission Locked Until Open Time'
+                        : 'Submission Window Closed'
+                      : `Auto Git Push & Open PR → ${student.moduleBranch}`}
                 </button>
               </div>
             </div>

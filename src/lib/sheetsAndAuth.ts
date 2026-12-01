@@ -75,6 +75,18 @@ export interface LabSettings {
   programRepos?: Record<string, string>;
   prefixBranchWithProgram?: boolean;
   rubricCriteria?: RubricCriterion[];
+  portalOpenAt?: string;
+  portalCloseAt?: string;
+}
+
+export interface PortalWindowStatus {
+  hasSchedule: boolean;
+  state: 'open' | 'before_open' | 'closed';
+  openAtIso: string;
+  closeAtIso: string;
+  openLabel: string;
+  closeLabel: string;
+  message: string;
 }
 
 const FACULTY_AUTH_KEY = 'pt_mca_faculty_auth_v1';
@@ -184,6 +196,99 @@ export function loadLabSettings(): LabSettings {
 
 export function saveLabSettings(settings: LabSettings): void {
   localStorage.setItem(LAB_SETTINGS_KEY, JSON.stringify(settings));
+}
+
+export function formatScheduleDateTime(iso?: string): string {
+  if (!iso) return '';
+  const ms = Date.parse(iso);
+  if (isNaN(ms)) return '';
+  return new Date(ms).toLocaleString([], {
+    month: 'short',
+    day: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function toDateTimeLocalValue(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function fromDateTimeLocalValue(val: string): string {
+  const clean = val.trim();
+  if (!clean) return '';
+  const d = new Date(clean);
+  if (isNaN(d.getTime())) return '';
+  return d.toISOString();
+}
+
+export function evaluatePortalWindow(
+  settings?: Pick<LabSettings, 'portalOpenAt' | 'portalCloseAt'>,
+  nowMs = Date.now()
+): PortalWindowStatus {
+  const s = settings || loadLabSettings();
+  const openAtIso = (s.portalOpenAt || '').trim();
+  const closeAtIso = (s.portalCloseAt || '').trim();
+  const openMs = openAtIso ? Date.parse(openAtIso) : NaN;
+  const closeMs = closeAtIso ? Date.parse(closeAtIso) : NaN;
+  const hasOpen = !isNaN(openMs);
+  const hasClose = !isNaN(closeMs);
+  const hasSchedule = hasOpen || hasClose;
+  const openLabel = hasOpen ? formatScheduleDateTime(openAtIso) : 'Immediate';
+  const closeLabel = hasClose ? formatScheduleDateTime(closeAtIso) : 'No deadline';
+
+  if (!hasSchedule) {
+    return {
+      hasSchedule: false,
+      state: 'open',
+      openAtIso: '',
+      closeAtIso: '',
+      openLabel: 'Always Open',
+      closeLabel: 'No Time Limit',
+      message: 'Student portal is open (no time restriction configured).',
+    };
+  }
+
+  if (hasOpen && nowMs < openMs) {
+    return {
+      hasSchedule: true,
+      state: 'before_open',
+      openAtIso,
+      closeAtIso: hasClose ? closeAtIso : '',
+      openLabel,
+      closeLabel,
+      message: `Student portal opens on ${openLabel}${hasClose ? ` and closes on ${closeLabel}` : ''}. Coding and submission are locked until the opening time.`,
+    };
+  }
+
+  if (hasClose && nowMs > closeMs) {
+    return {
+      hasSchedule: true,
+      state: 'closed',
+      openAtIso: hasOpen ? openAtIso : '',
+      closeAtIso,
+      openLabel,
+      closeLabel,
+      message: `Student portal closed on ${closeLabel}. Code editing, GitHub submission, and saving to the Google Sheet are now locked.`,
+    };
+  }
+
+  return {
+    hasSchedule: true,
+    state: 'open',
+    openAtIso: hasOpen ? openAtIso : '',
+    closeAtIso: hasClose ? closeAtIso : '',
+    openLabel,
+    closeLabel,
+    message: hasClose
+      ? `Submission window is open until ${closeLabel}.`
+      : `Submission window opened on ${openLabel}.`,
+  };
 }
 
 export function parseGitHubRepoUrl(url: string): { owner: string; repo: string } | null {
@@ -674,6 +779,68 @@ export async function saveRubricToSheetAndLocal(
   }
 }
 
+export async function syncPortalScheduleFromGoogleSheet(
+  appsScriptUrl: string
+): Promise<{ portalOpenAt: string; portalCloseAt: string } | null> {
+  const cleanUrl = appsScriptUrl.trim();
+  if (!cleanUrl) return null;
+  try {
+    const sep = cleanUrl.includes('?') ? '&' : '?';
+    const res = await fetch(`${cleanUrl}${sep}action=getPortalSchedule&_ts=${Date.now()}`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      ok?: boolean;
+      found?: boolean;
+      portalOpenAt?: string;
+      portalCloseAt?: string;
+    };
+    if (!data.ok || !data.found) return null;
+    const portalOpenAt = String(data.portalOpenAt || '').trim();
+    const portalCloseAt = String(data.portalCloseAt || '').trim();
+    const cur = loadLabSettings();
+    saveLabSettings({
+      ...cur,
+      portalOpenAt,
+      portalCloseAt,
+    });
+    return { portalOpenAt, portalCloseAt };
+  } catch {
+    return null;
+  }
+}
+
+export async function savePortalScheduleToSheetAndLocal(
+  portalOpenAt: string,
+  portalCloseAt: string,
+  appsScriptUrl: string
+): Promise<{ syncedToSheet: boolean; reason?: 'no_url' | 'network_error' }> {
+  const cur = loadLabSettings();
+  saveLabSettings({
+    ...cur,
+    portalOpenAt: portalOpenAt.trim(),
+    portalCloseAt: portalCloseAt.trim(),
+  });
+  const cleanUrl = appsScriptUrl.trim();
+  if (!cleanUrl) {
+    return { syncedToSheet: false, reason: 'no_url' };
+  }
+  try {
+    await fetch(cleanUrl, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'savePortalSchedule',
+        portalOpenAt: portalOpenAt.trim(),
+        portalCloseAt: portalCloseAt.trim(),
+      }),
+    });
+    return { syncedToSheet: true };
+  } catch {
+    return { syncedToSheet: false, reason: 'network_error' };
+  }
+}
+
 export async function syncSubmissionsFromGoogleSheet(
   appsScriptUrl: string
 ): Promise<SubmissionRecord[]> {
@@ -957,7 +1124,13 @@ export async function syncSubmissionsFromGitHub(
 export async function recordSubmissionToSheetAndLocal(
   record: SubmissionRecord,
   appsScriptUrl: string
-): Promise<{ syncedToSheet: boolean; reason?: 'no_url' | 'network_error' }> {
+): Promise<{ syncedToSheet: boolean; reason?: 'no_url' | 'network_error' | 'window_closed' }> {
+  if (record.status === 'Submitted') {
+    const win = evaluatePortalWindow(loadLabSettings());
+    if (win.state !== 'open') {
+      return { syncedToSheet: false, reason: 'window_closed' };
+    }
+  }
   const existing = loadSubmissions();
   const idx = existing.findIndex(
     (s) =>
@@ -1072,6 +1245,36 @@ function getOrCreateRubricSheet_(ss) {
   return sheet;
 }
 
+function getOrCreatePortalSettingsSheet_(ss) {
+  var sheet = getSheetCaseInsensitive_(ss, ["portal_settings", "settings"]);
+  if (!sheet) {
+    sheet = ss.insertSheet("portal_settings");
+    sheet.appendRow(["Setting Key", "Value", "Updated At"]);
+  }
+  return sheet;
+}
+
+function readPortalSchedule_(ss) {
+  var sheet = getSheetCaseInsensitive_(ss, ["portal_settings", "settings"]);
+  if (!sheet) return { found: false, portalOpenAt: "", portalCloseAt: "" };
+  var rows = sheet.getDataRange().getValues();
+  var openAt = "";
+  var closeAt = "";
+  var hasAnyKey = false;
+  for (var i = 1; i < rows.length; i++) {
+    var k = String(rows[i][0] || "").trim();
+    var v = String(rows[i][1] || "").trim();
+    if (k === "portalOpenAt") {
+      openAt = v;
+      hasAnyKey = true;
+    } else if (k === "portalCloseAt") {
+      closeAt = v;
+      hasAnyKey = true;
+    }
+  }
+  return { found: hasAnyKey, portalOpenAt: openAt, portalCloseAt: closeAt };
+}
+
 function doGet(e) {
   var action = e && e.parameter ? e.parameter.action : "";
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -1158,6 +1361,15 @@ function doGet(e) {
     return ContentService.createTextOutput(JSON.stringify({ ok: true, rubric: rubric }))
       .setMimeType(ContentService.MimeType.JSON);
   }
+  if (action === "getPortalSchedule") {
+    var sched = readPortalSchedule_(ss);
+    return ContentService.createTextOutput(JSON.stringify({
+      ok: true,
+      found: sched.found,
+      portalOpenAt: sched.portalOpenAt,
+      portalCloseAt: sched.portalCloseAt
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
   return ContentService.createTextOutput(JSON.stringify({ ok: true }))
     .setMimeType(ContentService.MimeType.JSON);
 }
@@ -1166,6 +1378,25 @@ function doPost(e) {
   var data = JSON.parse(e.postData.contents);
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   if (data.action === "saveSubmission") {
+    var incomingStatus = String(data.Status || "Submitted");
+    if (incomingStatus !== "Evaluated" && incomingStatus !== "Needs Revision") {
+      var sched = readPortalSchedule_(ss);
+      var nowMs = new Date().getTime();
+      if (sched.portalOpenAt) {
+        var openMs = new Date(sched.portalOpenAt).getTime();
+        if (!isNaN(openMs) && nowMs < openMs) {
+          return ContentService.createTextOutput(JSON.stringify({ ok: false, error: "Portal submission window is not open yet." }))
+            .setMimeType(ContentService.MimeType.JSON);
+        }
+      }
+      if (sched.portalCloseAt) {
+        var closeMs = new Date(sched.portalCloseAt).getTime();
+        if (!isNaN(closeMs) && nowMs > closeMs) {
+          return ContentService.createTextOutput(JSON.stringify({ ok: false, error: "Portal submission window is closed." }))
+            .setMimeType(ContentService.MimeType.JSON);
+        }
+      }
+    }
     var sheet = getOrCreateSubmissionSheet_(ss);
     var rows = sheet.getDataRange().getValues();
     var targetEmail = String(data["Official Email"] || "").toLowerCase().trim();
@@ -1226,6 +1457,18 @@ function doPost(e) {
     if (outRows.length > 0) {
       rubSheet.getRange(2, 1, outRows.length, 4).setValues(outRows);
     }
+  } else if (data.action === "savePortalSchedule") {
+    var schedSheet = getOrCreatePortalSettingsSheet_(ss);
+    var lastSchedRow = schedSheet.getLastRow();
+    if (lastSchedRow > 1) {
+      schedSheet.getRange(2, 1, lastSchedRow - 1, 3).clearContent();
+    }
+    schedSheet.getRange(1, 1, 1, 3).setValues([["Setting Key", "Value", "Updated At"]]);
+    var nowIso = new Date().toISOString();
+    schedSheet.getRange(2, 1, 2, 3).setValues([
+      ["portalOpenAt", String(data.portalOpenAt || "").trim(), nowIso],
+      ["portalCloseAt", String(data.portalCloseAt || "").trim(), nowIso]
+    ]);
   } else if (data.action === "sendOtp") {
     MailApp.sendEmail(data.email, "PatientTracker Faculty Password Reset OTP", "Your OTP code is: " + data.otp);
   }
