@@ -18,6 +18,8 @@ import {
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
+  SlidersHorizontal,
   TableProperties,
   Trash2,
 } from 'lucide-react';
@@ -53,17 +55,22 @@ import {
 import { buildSandboxedPreviewHtml } from '@/src/lib/sandboxPreview';
 import {
   APPS_SCRIPT_TEMPLATE,
+  DEFAULT_RUBRIC_CRITERIA,
   RubricBreakdown,
+  RubricCriterion,
   StudentRecord,
   SubmissionRecord,
   getFacultyAuth,
+  getRubricMaxTotal,
   loadLabSettings,
+  loadRubricCriteria,
   loadStudentRoster,
   loadSubmissions,
   parseGitHubRepoUrl,
   recordSubmissionToSheetAndLocal,
   resolveStudentBranchName,
   saveLabSettings,
+  saveRubricCriteria,
   saveStudentRoster,
   saveSubmissions,
   sendFacultyOtp,
@@ -145,13 +152,19 @@ export const FacultyConsole: React.FC<Props> = ({
   const [submissions, setSubmissions] = useState<SubmissionRecord[]>(() => loadSubmissions());
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
   const [pdfSubId, setPdfSubId] = useState<string | null>(null);
-  const [evalRubric, setEvalRubric] = useState<RubricBreakdown>({
-    repoAndGitignore: 5,
-    conventionalCommits: 10,
-    branchingAndConflicts: 10,
-    prsAndCodeReview: 10,
-    ciPipeline: 5,
-    workingPageAndViva: 10,
+  const [rubricCriteria, setRubricCriteria] = useState<RubricCriterion[]>(() =>
+    loadRubricCriteria()
+  );
+  const [showRubricEditor, setShowRubricEditor] = useState(false);
+  const [draftCriteria, setDraftCriteria] = useState<RubricCriterion[]>(() =>
+    loadRubricCriteria()
+  );
+  const [evalScores, setEvalScores] = useState<Record<string, number>>(() => {
+    const initial: Record<string, number> = {};
+    for (const c of loadRubricCriteria()) {
+      initial[c.id] = c.maxMarks;
+    }
+    return initial;
   });
   const [evalStatus, setEvalStatus] = useState<'Evaluated' | 'Needs Revision'>('Evaluated');
   const [evalRemarks, setEvalRemarks] = useState('');
@@ -548,6 +561,9 @@ export const FacultyConsole: React.FC<Props> = ({
     if (prefixBranchWithProgram) {
       params.set('pprefix', '1');
     }
+    if (JSON.stringify(rubricCriteria) !== JSON.stringify(DEFAULT_RUBRIC_CRITERIA)) {
+      params.set('rubric', JSON.stringify(rubricCriteria));
+    }
     const qs = params.toString();
     return qs ? `${base}?${qs}` : base;
   }
@@ -858,9 +874,74 @@ export const FacultyConsole: React.FC<Props> = ({
     [submissions, pdfSubId]
   );
 
+  const activeMaxTotal = useMemo(
+    () => getRubricMaxTotal(rubricCriteria),
+    [rubricCriteria]
+  );
+
+  const currentEvalTotal = useMemo(
+    () =>
+      rubricCriteria.reduce(
+        (sum, c) => sum + Math.max(0, Math.min(c.maxMarks, Number(evalScores[c.id]) || 0)),
+        0
+      ),
+    [rubricCriteria, evalScores]
+  );
+
+  function toggleRubricEditor() {
+    if (!showRubricEditor) {
+      setDraftCriteria(rubricCriteria.map((c) => ({ ...c })));
+    }
+    setShowRubricEditor((prev) => !prev);
+  }
+
+  function handleSaveRubricEditor(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = draftCriteria
+      .map((c, idx) => ({
+        id: c.id.trim() || `criterion_${idx + 1}`,
+        label: c.label.trim() || `Criterion ${idx + 1}`,
+        maxMarks: Math.max(1, Math.round(Number(c.maxMarks) || 1)),
+      }))
+      .filter((c) => c.label.length > 0);
+    if (cleaned.length === 0) {
+      setStatusMsg({
+        type: 'error',
+        text: 'At least one rubric criterion is required.',
+      });
+      return;
+    }
+    saveRubricCriteria(cleaned);
+    const saved = loadRubricCriteria();
+    setRubricCriteria(saved);
+    setDraftCriteria(saved.map((c) => ({ ...c })));
+    setEvalScores((prev) => {
+      const next: Record<string, number> = {};
+      for (const c of saved) {
+        next[c.id] = Math.max(0, Math.min(c.maxMarks, Number(prev[c.id]) || 0));
+      }
+      return next;
+    });
+    setShowRubricEditor(false);
+    setStatusMsg({
+      type: 'success',
+      text: `Updated evaluation rubric (${saved.length} criteria, total ${getRubricMaxTotal(saved)} marks). New and edited evaluations will use this rubric.`,
+    });
+  }
+
+  function handleResetDefaultRubric() {
+    setDraftCriteria(DEFAULT_RUBRIC_CRITERIA.map((c) => ({ ...c })));
+  }
+
   function openEvaluator(sub: SubmissionRecord) {
     setSelectedSubId(sub.id);
-    setEvalRubric({ ...sub.rubric });
+    const nextScores: Record<string, number> = {};
+    const legacyMap = sub.rubric as unknown as Record<string, number>;
+    for (const c of rubricCriteria) {
+      const raw = sub.rubricScores?.[c.id] ?? legacyMap?.[c.id] ?? 0;
+      nextScores[c.id] = Math.max(0, Math.min(c.maxMarks, Number(raw) || 0));
+    }
+    setEvalScores(nextScores);
     setEvalStatus(sub.status === 'Needs Revision' ? 'Needs Revision' : 'Evaluated');
     setEvalRemarks(sub.facultyRemarks || '');
   }
@@ -868,17 +949,34 @@ export const FacultyConsole: React.FC<Props> = ({
   async function handleSaveEvaluation(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedSubmission) return;
-    const total =
-      evalRubric.repoAndGitignore +
-      evalRubric.conventionalCommits +
-      evalRubric.branchingAndConflicts +
-      evalRubric.prsAndCodeReview +
-      evalRubric.ciPipeline +
-      evalRubric.workingPageAndViva;
+
+    const cleanScores: Record<string, number> = {};
+    let total = 0;
+    for (const c of rubricCriteria) {
+      const val = Math.max(0, Math.min(c.maxMarks, Number(evalScores[c.id]) || 0));
+      cleanScores[c.id] = val;
+      total += val;
+    }
+
+    const legacyRubric: RubricBreakdown = {
+      repoAndGitignore: cleanScores.repoAndGitignore ?? selectedSubmission.rubric.repoAndGitignore ?? 0,
+      conventionalCommits:
+        cleanScores.conventionalCommits ?? selectedSubmission.rubric.conventionalCommits ?? 0,
+      branchingAndConflicts:
+        cleanScores.branchingAndConflicts ?? selectedSubmission.rubric.branchingAndConflicts ?? 0,
+      prsAndCodeReview:
+        cleanScores.prsAndCodeReview ?? selectedSubmission.rubric.prsAndCodeReview ?? 0,
+      ciPipeline: cleanScores.ciPipeline ?? selectedSubmission.rubric.ciPipeline ?? 0,
+      workingPageAndViva:
+        cleanScores.workingPageAndViva ?? selectedSubmission.rubric.workingPageAndViva ?? 0,
+    };
 
     const updatedRecord: SubmissionRecord = {
       ...selectedSubmission,
-      rubric: { ...evalRubric },
+      rubric: legacyRubric,
+      rubricScores: cleanScores,
+      rubricCriteriaSnapshot: rubricCriteria.map((c) => ({ ...c })),
+      maxMarks: activeMaxTotal,
       totalMarks: total,
       status: evalStatus,
       facultyRemarks: evalRemarks.trim(),
@@ -894,7 +992,7 @@ export const FacultyConsole: React.FC<Props> = ({
     setSelectedSubId(null);
     setStatusMsg({
       type: 'success',
-      text: `Evaluated ${updatedRecord.studentName} (${updatedRecord.regNo}): ${total} / 50 (${updatedRecord.status}). ${
+      text: `Evaluated ${updatedRecord.studentName} (${updatedRecord.regNo}): ${total} / ${activeMaxTotal} (${updatedRecord.status}). ${
         res.syncedToSheet
           ? 'Synced evaluation to Google Sheet.'
           : 'Saved locally (attach Apps Script URL to sync to Google Sheet).'
@@ -913,17 +1011,15 @@ export const FacultyConsole: React.FC<Props> = ({
       'Branch',
       'File',
       'Status',
-      'Repo (5)',
-      'Commits (10)',
-      'Branch/Conflict (10)',
-      'PR/Review (10)',
-      'CI (5)',
-      'Output & Viva (10)',
-      'Total (50)',
+      ...rubricCriteria.map(
+        (c) => `"${c.label.replace(/"/g, '""')} (${c.maxMarks})"`
+      ),
+      `Total (${activeMaxTotal})`,
       'Remarks',
     ];
-    const rows = submissions.map((s) =>
-      [
+    const rows = submissions.map((s) => {
+      const legacyMap = s.rubric as unknown as Record<string, number>;
+      return [
         s.timestamp,
         s.officialEmail,
         s.regNo,
@@ -933,16 +1029,13 @@ export const FacultyConsole: React.FC<Props> = ({
         s.branchName,
         s.filePath,
         s.status,
-        s.rubric.repoAndGitignore,
-        s.rubric.conventionalCommits,
-        s.rubric.branchingAndConflicts,
-        s.rubric.prsAndCodeReview,
-        s.rubric.ciPipeline,
-        s.rubric.workingPageAndViva,
+        ...rubricCriteria.map(
+          (c) => s.rubricScores?.[c.id] ?? legacyMap?.[c.id] ?? 0
+        ),
         s.totalMarks,
         `"${(s.facultyRemarks || '').replace(/"/g, '""')}"`,
-      ].join(',')
-    );
+      ].join(',');
+    });
     const csv = [header.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -1242,7 +1335,7 @@ export const FacultyConsole: React.FC<Props> = ({
             Faculty Lab Console
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Configure the GitHub repository, map students to exercises and branches, evaluate submissions on the 50-mark rubric, and merge module PRs.
+            Configure the GitHub repository, map students to exercises and branches, evaluate submissions on the {activeMaxTotal}-mark rubric, and merge module PRs.
           </p>
         </div>
 
@@ -1931,9 +2024,21 @@ export const FacultyConsole: React.FC<Props> = ({
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-slate-600">
-              Inspect student source code and live rendered output, score the 50-mark practical rubric, and mark as <strong className="text-slate-900">Evaluated</strong> so students can generate their PDF record.
+              Inspect student source code and live rendered output, score the {activeMaxTotal}-mark practical rubric, and mark as <strong className="text-slate-900">Evaluated</strong> so students can generate their PDF record.
             </p>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleRubricEditor}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold ${
+                  showRubricEditor
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Edit Rubric &amp; Marks ({activeMaxTotal})
+              </button>
               <button
                 type="button"
                 disabled={subSyncBusy}
@@ -1953,6 +2058,142 @@ export const FacultyConsole: React.FC<Props> = ({
               </button>
             </div>
           </div>
+
+          {showRubricEditor && (
+            <form
+              onSubmit={handleSaveRubricEditor}
+              className="rounded-xl border border-slate-200 bg-white p-5"
+            >
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Edit Evaluation Rubric &amp; Max Marks
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    Customize assessment criteria and marks for evaluations, CSV gradebook exports, and student PDF Lab Records.
+                  </p>
+                </div>
+                <span className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1 font-mono text-xs font-bold text-teal-900">
+                  Total Max Marks: {getRubricMaxTotal(draftCriteria)}
+                </span>
+              </div>
+
+              <div className="space-y-2.5">
+                {draftCriteria.map((criterion, index) => (
+                  <div
+                    key={criterion.id}
+                    className="grid grid-cols-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 sm:grid-cols-12"
+                  >
+                    <div className="sm:col-span-9">
+                      <label
+                        className="mb-1 block text-[11px] font-semibold text-slate-600"
+                        htmlFor={`draft_label_${criterion.id}`}
+                      >
+                        Criterion {index + 1} Title
+                      </label>
+                      <input
+                        id={`draft_label_${criterion.id}`}
+                        type="text"
+                        required
+                        value={criterion.label}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDraftCriteria((prev) =>
+                            prev.map((item, i) => (i === index ? { ...item, label: val } : item))
+                          );
+                        }}
+                        placeholder="e.g., 1. Code Structure & Validations"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-teal-700 focus:outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label
+                        className="mb-1 block text-[11px] font-semibold text-slate-600"
+                        htmlFor={`draft_max_${criterion.id}`}
+                      >
+                        Max Marks
+                      </label>
+                      <input
+                        id={`draft_max_${criterion.id}`}
+                        type="number"
+                        min={1}
+                        max={500}
+                        required
+                        value={criterion.maxMarks}
+                        onChange={(e) => {
+                          const num = Math.max(1, Math.round(Number(e.target.value) || 1));
+                          setDraftCriteria((prev) =>
+                            prev.map((item, i) => (i === index ? { ...item, maxMarks: num } : item))
+                          );
+                        }}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-right font-mono text-xs font-semibold tabular-nums text-slate-900 focus:border-teal-700 focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex items-end justify-end sm:col-span-1 sm:pt-5">
+                      <button
+                        type="button"
+                        disabled={draftCriteria.length <= 1}
+                        onClick={() =>
+                          setDraftCriteria((prev) => prev.filter((_, i) => i !== index))
+                        }
+                        title="Remove criterion"
+                        className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraftCriteria((prev) => [
+                        ...prev,
+                        {
+                          id: `crit_${Date.now().toString(36)}_${prev.length + 1}`,
+                          label: `${prev.length + 1}. Custom Assessment Criterion`,
+                          maxMarks: 10,
+                        },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Criterion
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetDefaultRubric}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset Default (50 Marks)
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowRubricEditor(false)}
+                    className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Save Rubric &amp; Marks
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
 
           {selectedSubmission && (
             <section className="rounded-xl border border-teal-200 bg-white p-5">
@@ -1991,30 +2232,40 @@ export const FacultyConsole: React.FC<Props> = ({
                 </div>
 
                 <form onSubmit={handleSaveEvaluation} className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 lg:col-span-5">
-                  <div className="text-sm font-bold text-slate-900">50-Mark Practical Rubric</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-sm font-bold text-slate-900">
+                      {activeMaxTotal}-Mark Practical Rubric
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftCriteria(rubricCriteria.map((c) => ({ ...c })));
+                        setShowRubricEditor(true);
+                      }}
+                      className="text-[11px] font-semibold text-teal-800 hover:underline"
+                    >
+                      Edit Criteria
+                    </button>
+                  </div>
 
                   <div className="space-y-2.5 text-xs">
-                    {[
-                      { key: 'repoAndGitignore' as const, label: 'Repo Init & .gitignore', max: 5 },
-                      { key: 'conventionalCommits' as const, label: 'Conventional Commits', max: 10 },
-                      { key: 'branchingAndConflicts' as const, label: 'Branching & Conflicts', max: 10 },
-                      { key: 'prsAndCodeReview' as const, label: 'PR & Code Review', max: 10 },
-                      { key: 'ciPipeline' as const, label: 'CI/CD Pipeline', max: 5 },
-                      { key: 'workingPageAndViva' as const, label: 'Working Output & Viva', max: 10 },
-                    ].map((item) => (
-                      <div key={item.key} className="flex items-center justify-between gap-2">
-                        <label className="font-medium text-slate-700" htmlFor={`rub_${item.key}`}>
-                          {item.label} (max {item.max})
+                    {rubricCriteria.map((item) => (
+                      <div key={item.id} className="flex items-center justify-between gap-2">
+                        <label className="font-medium text-slate-700" htmlFor={`rub_${item.id}`}>
+                          {item.label} (max {item.maxMarks})
                         </label>
                         <input
-                          id={`rub_${item.key}`}
+                          id={`rub_${item.id}`}
                           type="number"
                           min={0}
-                          max={item.max}
-                          value={evalRubric[item.key]}
+                          max={item.maxMarks}
+                          value={evalScores[item.id] ?? 0}
                           onChange={(e) => {
-                            const val = Math.max(0, Math.min(item.max, Number(e.target.value) || 0));
-                            setEvalRubric((prev) => ({ ...prev, [item.key]: val }));
+                            const val = Math.max(
+                              0,
+                              Math.min(item.maxMarks, Number(e.target.value) || 0)
+                            );
+                            setEvalScores((prev) => ({ ...prev, [item.id]: val }));
                           }}
                           className="w-16 rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono tabular-nums"
                         />
@@ -2025,13 +2276,7 @@ export const FacultyConsole: React.FC<Props> = ({
                   <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-sm font-bold text-slate-900">
                     <span>Total Score</span>
                     <span className="font-mono text-teal-800 tabular-nums">
-                      {evalRubric.repoAndGitignore +
-                        evalRubric.conventionalCommits +
-                        evalRubric.branchingAndConflicts +
-                        evalRubric.prsAndCodeReview +
-                        evalRubric.ciPipeline +
-                        evalRubric.workingPageAndViva}{' '}
-                      / 50
+                      {currentEvalTotal} / {activeMaxTotal}
                     </span>
                   </div>
 
@@ -2125,7 +2370,9 @@ export const FacultyConsole: React.FC<Props> = ({
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-slate-900">
-                      {sub.status === 'Evaluated' ? `${sub.totalMarks} / 50` : '—'}
+                      {sub.status === 'Evaluated'
+                        ? `${sub.totalMarks} / ${sub.maxMarks || activeMaxTotal}`
+                        : '—'}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1.5">

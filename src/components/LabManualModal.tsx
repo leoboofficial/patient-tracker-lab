@@ -1,5 +1,6 @@
 import React from 'react';
 import { BookOpen, Download, X } from 'lucide-react';
+import { getRubricMaxTotal, loadRubricCriteria } from '@/src/lib/sheetsAndAuth';
 
 interface Props {
   open: boolean;
@@ -12,77 +13,73 @@ const FACULTY_SECTIONS = [
     heading: 'Part 1: GitHub Repository & Faculty PAT Setup',
     steps: [
       {
-        title: 'Step 01 — Create Central Lab Repository on GitHub',
+        title: 'Step 01 — Create Central / Program Lab Repository on GitHub',
         items: [
           'Sign in to your Faculty GitHub account at https://github.com.',
-          'Create an empty repository (e.g., PatientTracker-MCA) with "Add a README file" checked so the main branch exists, or create it from Connect GitHub Repo → Create New Faculty Repo.',
+          'Create a repository (empty or with README — e.g., BCA52005-CA2-ODD-SEM-26-27 or PatientTracker-MCA), or create it directly via Connect GitHub Repo → Create New Faculty Repo.',
         ],
       },
       {
         title: 'Step 02 — Generate Faculty Classic PAT',
         items: [
-          'Go to GitHub.com → Profile picture → Settings → Developer settings → Personal access tokens → Tokens (classic).',
-          'Click Generate new token (classic), set a Note (e.g., PatientTracker Faculty Admin) and Expiration.',
+          'Go to GitHub.com → Profile picture → Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic).',
+          'Set a Note (e.g., PatientTracker Faculty Admin) and Expiration.',
           'Check the top-level "repo" scope and copy the generated token (ghp_...).',
         ],
       },
       {
         title: 'Step 03 — Invite Students as Collaborators',
         items: [
-          'Open your lab repository on GitHub → Settings → Collaborators → Add people.',
-          'Add each student’s GitHub username or email and remind them to accept the invitation before pushing.',
+          'Open your lab repository (or GitHub Organization) → Settings → Collaborators → Add people.',
+          'Add each student’s GitHub username or email and instruct them to accept the collaboration invite before pushing.',
         ],
       },
     ],
   },
   {
-    heading: 'Part 2: Faculty Execution Flow (#/faculty)',
+    heading: 'Part 2: Faculty Console Execution Flow (#/faculty)',
     steps: [
       {
         title: 'Step 01 — Open Faculty Portal & Sign In',
         items: [
           'Open <App-URL>/#/faculty and sign in (default: faculty / Admin@123).',
-          'Forgot Password: Click Forgot Password?, enter your Official Faculty Email, click Send OTP, verify the 6-digit OTP, and save a new password.',
+          'Use Change Password in the top bar (or Forgot Password? with email OTP verification) to set a new password and Official Faculty Email.',
         ],
       },
       {
-        title: 'Step 02 — Update Password & Official Email',
+        title: 'Step 02 — Configure Repo Link, Program Repos & Sheet Sync (Tab 1)',
         items: [
-          'Click Change Password in the top bar to set a new password and update your Official Email for OTP resets.',
+          'Under 1. Repo & Sheet Setup, enter the default Student Lab GitHub Repository URL, optional Program-to-Repo mappings (e.g., MCA-BDA, MCA-GenAI), branch prefix toggle, and optional Google Apps Script Web App URL.',
+          'Click Save Lab Settings, then click Copy Student Portal URL to share the pre-configured #/student link (carries repo URL, program mappings, Google Sheet URL, and custom rubric criteria).',
         ],
       },
       {
-        title: 'Step 03 — Configure Repository Link & Google Sheet Web App (Tab 1)',
+        title: 'Step 03 — Connect Faculty PAT & Initialize Starter Repo + Branches',
         items: [
-          'Under 1. Repo & Sheet Setup, enter your Student Lab GitHub Repository URL and optional Google Apps Script Web App URL.',
-          'Click Save Lab Settings, then click Copy Student Portal URL to share #/student with students.',
+          'Click Connect GitHub Repo in the top-right header, enter owner/repo and your Faculty Classic PAT (ghp_...), and connect.',
+          'Click Initialize Starter Repo & 3 Branches — even on an empty GitHub repository, this creates main, pushes starter files, and creates module-login, module-doctor, and module-patient.',
         ],
       },
       {
-        title: 'Step 04 — Connect PAT & Initialize Starter Repo + Branches',
+        title: 'Step 04 — Register Students & Create Mapped Branches (Tab 2)',
         items: [
-          'Click Connect GitHub Repo, enter repository owner/name and your Faculty PAT (ghp_...), and connect.',
-          'Click Initialize Starter Repo & 3 Branches to push starter files and create module-login, module-doctor, and module-patient.',
+          'Under 2. Students & Exercise Mapping, add students (Email, RegNo, Name, Program/Dept, Exercise 01–54), use Bulk Paste CSV, or click Sync Roster from Sheet.',
+          'Return to Tab 1 and click Create Mapped Student Branches so each student has a dedicated stu-XX-... branch.',
         ],
       },
       {
-        title: 'Step 05 — Register Students & Create Mapped Branches (Tab 2)',
+        title: 'Step 05 — Customize Rubric & Evaluate Submissions (Tab 3)',
         items: [
-          'Under 2. Students & Exercise Mapping, add students (Email, RegNo, Name, Dept, Exercise 01–54) or use Bulk Paste CSV.',
-          'Return to Tab 1 and click Create Mapped Student Branches so each student has a dedicated branch.',
+          'Under 3. Submissions & Rubric, click Edit Rubric & Marks to customize criteria labels, add/remove criteria, adjust max marks, or reset to the default 50-mark rubric.',
+          'Click Sync from GitHub & Sheet to pull student commits, open PRs (including cross-repo fork PRs), and Google Sheet entries.',
+          'Click Evaluate on any row to inspect Source Code and Live Rendered Output, score each active rubric criterion, add Faculty Remarks, set Status to Evaluated (Unlock Student PDF), and save.',
+          'Click PDF on any evaluated row to view/print the student’s Hard-Copy Lab Record PDF (with Front Cover Page), or click Export Gradebook (.csv) for marks matching your active rubric.',
         ],
       },
       {
-        title: 'Step 06 — Evaluate Submissions on 50-Mark Rubric (Tab 3)',
+        title: 'Step 06 — Review PRs & Merge Module Branches → main (Tab 4)',
         items: [
-          'Under 3. Submissions & Rubric, click Evaluate to inspect a student’s Source Code and Live Rendered Output.',
-          'Score all 6 rubric criteria (50 marks total), add Faculty Remarks, set Status to Evaluated (Unlock Student PDF), and save.',
-        ],
-      },
-      {
-        title: 'Step 07 — Approve PRs & Merge Modules into Main (Tab 4)',
-        items: [
-          'Review and merge student Pull Requests into module-login, module-doctor, and module-patient, then click Merge 3 Module Branches → main.',
+          'Review and merge open student Pull Requests into module-login, module-doctor, and module-patient, then click Merge 3 Module Branches → main.',
         ],
       },
     ],
@@ -91,21 +88,32 @@ const FACULTY_SECTIONS = [
 
 const STUDENT_SECTIONS = [
   {
-    heading: 'Part 1: Student GitHub PAT Setup (Before First Push)',
+    heading: 'Part 1: Step 1 — GitHub Collaboration & PAT Setup (Before First Push)',
     steps: [
       {
-        title: 'Step 01 — Accept Faculty Collaborator Invitation',
+        title: 'Step 1 — Accept Collaboration Invite from Staff',
         items: [
-          'Sign in to your student GitHub account at https://github.com.',
-          'Check your email or the GitHub Bell icon (top-right) and accept the collaborator invitation for the faculty repository.',
+          'Go to GitHub → Profile → Organization (or check your Email / GitHub Notification Bell) → accept the collaboration invite from your faculty/staff.',
         ],
       },
       {
-        title: 'Step 02 — Generate a Classic Personal Access Token (Important)',
+        title: 'Step 2 — Open Fine-Grained Personal Access Tokens',
         items: [
-          'Go to GitHub.com → Profile picture → Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic).',
-          'Note: Do NOT use Fine-grained tokens (github_pat_...) for faculty/organization repositories — GitHub locks Fine-grained PATs to your personal account and blocks push (403) even when all Read & Write permissions are enabled.',
-          'Under Select scopes, check the top-level "repo" checkbox, click Generate token, and copy the token (ghp_...).',
+          'Go to GitHub.com → Profile picture → Settings → Developer settings → Personal access tokens → Fine-grained tokens → mention any token name.',
+        ],
+      },
+      {
+        title: 'Step 3 — Select Faculty Lab Repository Access',
+        items: [
+          'Under Repository access → select Only select repositories and choose your faculty’s lab repository.',
+        ],
+      },
+      {
+        title: 'Step 4 — Grant Permissions & Generate Token (Plus Classic PAT Option)',
+        items: [
+          'Under Repository permissions → choose Contents = Read and write, choose Pull requests = Read and write → generate token (copy the token link/value).',
+          'Classic PAT (Recommended for Organization / Faculty Repositories): Open GitHub Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic). Check the top-level repo scope (generating a ghp_... token) and paste it into the portal.',
+          'Tip: If a Fine-grained token stays read-only on an organization/faculty repository, use the Classic PAT (ghp_... with repo scope) or click Auto Git Push & Open PR to submit via automatic fork + cross-repository Pull Request.',
         ],
       },
     ],
@@ -116,52 +124,47 @@ const STUDENT_SECTIONS = [
       {
         title: 'Step 01 — Sign In to Student Lab Portal',
         items: [
-          'Enter your Official Email (e.g., 26SP216XXXX@student.hindustanuiv.ac.in) and Registration Number (no PIN required).',
-          'If your account is not listed in the Google Sheet students tab or faculty roster, contact your faculty.',
+          'Open the #/student portal link shared by your faculty and enter your Official Email (e.g., 26SP217XXXX@student.hindustanuniv.ac.in) and Registration Number (no PIN required).',
+          'If your faculty has already marked your submission Evaluated, the green Faculty Evaluation Complete card appears right on this screen with a View & Print Hard-Copy Lab Record PDF button (and Check Status button to refresh).',
         ],
       },
       {
-        title: 'Step 02 — Connect Classic PAT & Open Workspace',
+        title: 'Step 02 — Verify Read-Only Mapping & Connect PAT',
         items: [
-          'Verify the read-only Program, Mapped Branch, and Faculty GitHub Repository Link, paste your Classic PAT (ghp_..., kept in browser memory only), and click Connect PAT & Open Exercise Editor.',
+          'Verify your auto-mapped, read-only Program / Department, Mapped Student Branch (stu-XX-...), and Faculty GitHub Repository Link.',
+          'Paste your GitHub PAT (kept in browser memory only; or leave blank for Local Sandbox mode) and click Connect PAT & Open Exercise Editor.',
         ],
       },
       {
-        title: 'Step 03 — Code & Test in Live Output Sandbox',
+        title: 'Step 03 — Code Assigned Exercise & Update CONTRIBUTORS.txt',
         items: [
-          'Edit your assigned HTML/CSS/JS file, use shared/storage.js as reference, add your RegNo in CONTRIBUTORS.txt, and click Run to test the live preview.',
+          'Write your HTML5/CSS3/JS code in the Step 1 editor tab (copy/paste is disabled; check the read-only shared/storage.js tab and Form Elements & Field Guide panel for data keys and fields).',
+          'In Step 2 below the editor, enter your Roll Number / RegNo and click Add to CONTRIBUTORS.txt.',
         ],
       },
       {
-        title: 'Step 04 — Commit, Push & Resolve Branch Conflicts',
+        title: 'Step 04 — Test & Verify Output in Local Sandbox (Step 3)',
         items: [
-          'Pick feat:, fix:, or style:, enter a short commit message, and click Push to your assigned branch.',
-          'If a remote conflict is detected, use the side-by-side Conflict Resolver to choose Use My Version & Push, Keep Remote Version, or Merge Both Lines.',
+          'Choose the required Role in Live Output (Clerk / Doctor / Patient) and click Run & Verify in Local Sandbox to preview and verify your page before pushing.',
         ],
       },
       {
-        title: 'Step 05 — Open Pull Request',
+        title: 'Step 05 — Auto Git Push & Open PR (Step 4)',
         items: [
-          'Click Open PR → your module branch (module-login, module-doctor, or module-patient) for faculty review.',
+          'The conventional commit prefix (feat:, fix:, or style:) is auto-selected and read-only based on your branch status.',
+          'Review the commit message and click Auto Git Push & Open PR → your module branch. This commits your assigned file + CONTRIBUTORS.txt, pushes to your student branch (or forks & pushes if needed), opens/updates your Pull Request, and syncs your submission.',
+          'If a remote conflict is detected, use the side-by-side Conflict Resolver (Use My Version & Push, Keep Remote Version, or Merge Both Lines).',
         ],
       },
       {
-        title: 'Step 06 — Generate Evaluated PDF Report',
+        title: 'Step 06 — Print Hard-Copy Lab Record PDF (With Cover Front Page)',
         items: [
-          'Once your faculty marks your submission Evaluated, click Generate PDF Report (XX/50) → Print / Save as PDF.',
+          'Once your faculty marks your submission Evaluated, click Generate PDF Report (in the workspace header or directly after login) → Print / Save as PDF.',
+          'Your PDF includes the official Hindustan Institute of Technology & Science Front Page (BCB52005 Continuous Assessment-2), source code, live output verification, rubric marks breakdown, faculty remarks, and verification signature block.',
         ],
       },
     ],
   },
-];
-
-const RUBRIC_ROWS = [
-  ['1. Git Repo Initialization & .gitignore', '5'],
-  ['2. Conventional Commits (feat:, fix:, style:)', '10'],
-  ['3. Module Branching & Conflict Resolution', '10'],
-  ['4. Pull Request & Peer Code Review', '10'],
-  ['5. GitHub Actions CI/CD Validation', '5'],
-  ['6. Working HTML5/CSS3/JS Output & Viva', '10'],
 ];
 
 export const LabManualModal: React.FC<Props> = ({ open, role, onClose }) => {
@@ -169,6 +172,8 @@ export const LabManualModal: React.FC<Props> = ({ open, role, onClose }) => {
 
   const isFaculty = role === 'faculty';
   const sections = isFaculty ? FACULTY_SECTIONS : STUDENT_SECTIONS;
+  const activeRubric = loadRubricCriteria();
+  const activeMaxTotal = getRubricMaxTotal(activeRubric);
   const pdfHref = isFaculty
     ? './manuals/Faculty_Lab_Manual.pdf'
     : './manuals/Student_Lab_Manual.pdf';
@@ -192,7 +197,7 @@ export const LabManualModal: React.FC<Props> = ({ open, role, onClose }) => {
                 {isFaculty ? 'Faculty Lab Manual' : 'Student Lab Manual'}
               </h2>
               <p className="text-xs text-slate-500">
-                GitHub PAT Setup, Step-by-Step Execution Flow &amp; 50-Mark Rubric
+                GitHub PAT Setup, Step-by-Step Execution Flow &amp; {activeMaxTotal}-Mark Rubric
               </p>
             </div>
           </div>
@@ -243,7 +248,7 @@ export const LabManualModal: React.FC<Props> = ({ open, role, onClose }) => {
 
           <section className="space-y-2.5">
             <h3 className="rounded-lg bg-slate-100 px-3.5 py-2 text-sm font-bold text-slate-900">
-              50-Mark Practical Rubric Reference
+              {activeMaxTotal}-Mark Practical Rubric Reference
             </h3>
             <div className="overflow-hidden rounded-lg border border-slate-200">
               <table className="w-full border-collapse text-left text-xs">
@@ -254,11 +259,11 @@ export const LabManualModal: React.FC<Props> = ({ open, role, onClose }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {RUBRIC_ROWS.map(([label, max]) => (
-                    <tr key={label}>
-                      <td className="px-4 py-2 text-slate-800">{label}</td>
+                  {activeRubric.map((criterion) => (
+                    <tr key={criterion.id}>
+                      <td className="px-4 py-2 text-slate-800">{criterion.label}</td>
                       <td className="px-4 py-2 text-right font-mono font-semibold tabular-nums text-teal-800">
-                        {max}
+                        {criterion.maxMarks}
                       </td>
                     </tr>
                   ))}

@@ -44,7 +44,9 @@ import { buildSandboxedPreviewHtml } from '@/src/lib/sandboxPreview';
 import {
   StudentRecord,
   SubmissionRecord,
+  getRubricMaxTotal,
   loadLabSettings,
+  loadRubricCriteria,
   loadSubmissions,
   parseGitHubRepoUrl,
   recordSubmissionToSheetAndLocal,
@@ -500,6 +502,9 @@ export const StudentWorkbench: React.FC<Props> = ({
         ciPipeline: 0,
         workingPageAndViva: 0,
       },
+      rubricScores: prev?.rubricScores,
+      rubricCriteriaSnapshot: prev?.rubricCriteriaSnapshot,
+      maxMarks: prev?.maxMarks,
       totalMarks: prev?.totalMarks || 0,
       facultyRemarks: prev?.facultyRemarks || '',
     };
@@ -1112,7 +1117,8 @@ export const StudentWorkbench: React.FC<Props> = ({
             <div className="mt-4 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-emerald-950">
-                  Faculty Evaluation Complete · {currentSubmission.totalMarks} / 50
+                  Faculty Evaluation Complete · {currentSubmission.totalMarks} /{' '}
+                  {currentSubmission.maxMarks || getRubricMaxTotal(loadRubricCriteria())}
                 </span>
                 <span className="rounded bg-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                   PDF Ready
@@ -1129,7 +1135,8 @@ export const StudentWorkbench: React.FC<Props> = ({
                 className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
               >
                 <FileText className="h-4 w-4" />
-                View &amp; Print Hard-Copy Lab Record PDF ({currentSubmission.totalMarks}/50)
+                View &amp; Print Hard-Copy Lab Record PDF ({currentSubmission.totalMarks}/
+                {currentSubmission.maxMarks || getRubricMaxTotal(loadRubricCriteria())})
               </button>
             </div>
           ) : (
@@ -1313,7 +1320,8 @@ export const StudentWorkbench: React.FC<Props> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800"
               >
                 <FileText className="h-3.5 w-3.5" />
-                Generate PDF Report ({currentSubmission.totalMarks}/50)
+                Generate PDF Report ({currentSubmission.totalMarks}/
+                {currentSubmission.maxMarks || getRubricMaxTotal(loadRubricCriteria())})
               </button>
             )}
 

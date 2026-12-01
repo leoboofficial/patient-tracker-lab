@@ -5,7 +5,12 @@
 
 import { useEffect, useState } from 'react';
 import { GitHubConfig } from '@/src/lib/githubClient';
-import { loadLabSettings, saveLabSettings } from '@/src/lib/sheetsAndAuth';
+import {
+  RubricCriterion,
+  loadLabSettings,
+  saveLabSettings,
+  saveRubricCriteria,
+} from '@/src/lib/sheetsAndAuth';
 import { StudentWorkbench } from '@/src/components/StudentWorkbench';
 import { FacultyConsole } from '@/src/components/FacultyConsole';
 import { GitHubConnectModal } from '@/src/components/GitHubConnectModal';
@@ -21,6 +26,7 @@ interface ParsedHash {
   repoUrl: string;
   pmap: Record<string, string> | null;
   pprefix: boolean | null;
+  rubric: RubricCriterion[] | null;
 }
 
 function parseHash(hash: string): ParsedHash {
@@ -51,6 +57,19 @@ function parseHash(hash: string): ParsedHash {
   const rawPprefix = params.get('pprefix');
   const pprefix = rawPprefix === '1' ? true : rawPprefix === '0' ? false : null;
 
+  let rubric: RubricCriterion[] | null = null;
+  const rawRubric = params.get('rubric');
+  if (rawRubric) {
+    try {
+      const parsedRubric = JSON.parse(rawRubric);
+      if (Array.isArray(parsedRubric) && parsedRubric.length > 0) {
+        rubric = parsedRubric as RubricCriterion[];
+      }
+    } catch {
+      // ignore invalid rubric query param
+    }
+  }
+
   return {
     route,
     rollNo,
@@ -60,6 +79,7 @@ function parseHash(hash: string): ParsedHash {
     repoUrl: params.get('repoUrl') || '',
     pmap,
     pprefix,
+    rubric,
   };
 }
 
@@ -81,11 +101,15 @@ function syncSettingsFromHash(parsed: ParsedHash): void {
     parsed.pprefix !== null
   ) {
     saveLabSettings({
+      ...existing,
       repoUrl: nextRepoUrl,
       appsScriptUrl: nextSheet,
       programRepos: nextPmap,
       prefixBranchWithProgram: nextPprefix,
     });
+  }
+  if (parsed.rubric) {
+    saveRubricCriteria(parsed.rubric);
   }
 }
 
@@ -101,6 +125,7 @@ export default function App() {
         repoUrl: '',
         pmap: null,
         pprefix: null,
+        rubric: null,
       };
     }
     if (!window.location.hash) {

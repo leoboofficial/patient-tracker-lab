@@ -18,6 +18,21 @@ export interface StudentRecord {
   filePath: string;
 }
 
+export interface RubricCriterion {
+  id: string;
+  label: string;
+  maxMarks: number;
+}
+
+export const DEFAULT_RUBRIC_CRITERIA: RubricCriterion[] = [
+  { id: 'repoAndGitignore', label: '1. Git Repository Initialization & .gitignore', maxMarks: 5 },
+  { id: 'conventionalCommits', label: '2. Meaningful Conventional Commits (feat/fix/style)', maxMarks: 10 },
+  { id: 'branchingAndConflicts', label: '3. Module Branching & Conflict Resolution', maxMarks: 10 },
+  { id: 'prsAndCodeReview', label: '4. Pull Request & Peer Code Review', maxMarks: 10 },
+  { id: 'ciPipeline', label: '5. GitHub Actions CI/CD Validation', maxMarks: 5 },
+  { id: 'workingPageAndViva', label: '6. Working HTML5/CSS3/JS Output & Viva', maxMarks: 10 },
+];
+
 export interface RubricBreakdown {
   repoAndGitignore: number; // max 5
   conventionalCommits: number; // max 10
@@ -41,6 +56,9 @@ export interface SubmissionRecord {
   status: 'Submitted' | 'Evaluated' | 'Needs Revision';
   sourceCode: string;
   rubric: RubricBreakdown;
+  rubricScores?: Record<string, number>;
+  rubricCriteriaSnapshot?: RubricCriterion[];
+  maxMarks?: number;
   totalMarks: number;
   facultyRemarks: string;
 }
@@ -56,12 +74,55 @@ export interface LabSettings {
   appsScriptUrl: string;
   programRepos?: Record<string, string>;
   prefixBranchWithProgram?: boolean;
+  rubricCriteria?: RubricCriterion[];
 }
 
 const FACULTY_AUTH_KEY = 'pt_mca_faculty_auth_v1';
 const LAB_SETTINGS_KEY = 'pt_mca_lab_settings_v1';
 const STUDENTS_ROSTER_KEY = 'pt_mca_students_roster_v1';
 const SUBMISSIONS_KEY = 'pt_mca_submissions_v1';
+const RUBRIC_CRITERIA_KEY = 'pt_mca_rubric_criteria_v1';
+
+export function getRubricMaxTotal(criteria: RubricCriterion[]): number {
+  return criteria.reduce((sum, c) => sum + Math.max(0, Number(c.maxMarks) || 0), 0);
+}
+
+export function loadRubricCriteria(): RubricCriterion[] {
+  try {
+    const raw = localStorage.getItem(RUBRIC_CRITERIA_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as RubricCriterion[];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((c, idx) => ({
+          id: String(c.id || `criterion_${idx + 1}`),
+          label: String(c.label || `Criterion ${idx + 1}`),
+          maxMarks: Math.max(1, Number(c.maxMarks) || 1),
+        }));
+      }
+    }
+    const settings = loadLabSettings();
+    if (Array.isArray(settings.rubricCriteria) && settings.rubricCriteria.length > 0) {
+      return settings.rubricCriteria;
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_RUBRIC_CRITERIA.map((c) => ({ ...c }));
+}
+
+export function saveRubricCriteria(criteria: RubricCriterion[]): void {
+  const cleaned = criteria
+    .map((c, idx) => ({
+      id: String(c.id || `criterion_${idx + 1}`).trim() || `criterion_${idx + 1}`,
+      label: String(c.label || `Criterion ${idx + 1}`).trim() || `Criterion ${idx + 1}`,
+      maxMarks: Math.max(1, Math.round(Number(c.maxMarks) || 1)),
+    }))
+    .filter((c) => c.label.length > 0);
+  const finalCriteria = cleaned.length > 0 ? cleaned : DEFAULT_RUBRIC_CRITERIA.map((c) => ({ ...c }));
+  localStorage.setItem(RUBRIC_CRITERIA_KEY, JSON.stringify(finalCriteria));
+  const settings = loadLabSettings();
+  saveLabSettings({ ...settings, rubricCriteria: finalCriteria });
+}
 
 export async function sha256Hex(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text);
@@ -475,12 +536,56 @@ export function distributeRubricFallback(totalMarks: number): RubricBreakdown {
   return out;
 }
 
-function parseRubricJson(raw: unknown): RubricBreakdown | null {
+interface ParsedRubricPayload {
+  rubric: RubricBreakdown;
+  rubricScores?: Record<string, number>;
+  rubricCriteriaSnapshot?: RubricCriterion[];
+  maxMarks?: number;
+}
+
+function toLegacyRubric(scores: Record<string, number>): RubricBreakdown {
+  return {
+    repoAndGitignore: Number(scores.repoAndGitignore) || 0,
+    conventionalCommits: Number(scores.conventionalCommits) || 0,
+    branchingAndConflicts: Number(scores.branchingAndConflicts) || 0,
+    prsAndCodeReview: Number(scores.prsAndCodeReview) || 0,
+    ciPipeline: Number(scores.ciPipeline) || 0,
+    workingPageAndViva: Number(scores.workingPageAndViva) || 0,
+  };
+}
+
+function parseRubricJson(raw: unknown): ParsedRubricPayload | null {
   if (!raw || typeof raw !== 'string') return null;
   try {
-    const parsed = JSON.parse(raw) as Partial<RubricBreakdown>;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (typeof parsed !== 'object' || parsed === null) return null;
-    return {
+    if (parsed.scores && typeof parsed.scores === 'object') {
+      const scoresObj = parsed.scores as Record<string, unknown>;
+      const scores: Record<string, number> = {};
+      for (const [k, v] of Object.entries(scoresObj)) {
+        scores[k] = Number(v) || 0;
+      }
+      const criteria = Array.isArray(parsed.criteria)
+        ? (parsed.criteria as RubricCriterion[]).map((c, idx) => ({
+            id: String(c.id || `criterion_${idx + 1}`),
+            label: String(c.label || `Criterion ${idx + 1}`),
+            maxMarks: Math.max(1, Number(c.maxMarks) || 1),
+          }))
+        : undefined;
+      const maxMarks =
+        typeof parsed.maxMarks === 'number'
+          ? parsed.maxMarks
+          : criteria
+            ? getRubricMaxTotal(criteria)
+            : undefined;
+      return {
+        rubric: toLegacyRubric(scores),
+        rubricScores: scores,
+        rubricCriteriaSnapshot: criteria,
+        maxMarks,
+      };
+    }
+    const flatScores: Record<string, number> = {
       repoAndGitignore: Number(parsed.repoAndGitignore) || 0,
       conventionalCommits: Number(parsed.conventionalCommits) || 0,
       branchingAndConflicts: Number(parsed.branchingAndConflicts) || 0,
@@ -488,12 +593,17 @@ function parseRubricJson(raw: unknown): RubricBreakdown | null {
       ciPipeline: Number(parsed.ciPipeline) || 0,
       workingPageAndViva: Number(parsed.workingPageAndViva) || 0,
     };
+    return {
+      rubric: toLegacyRubric(flatScores),
+      rubricScores: flatScores,
+    };
   } catch {
     return null;
   }
 }
 
-function hasAnyRubricMarks(r: RubricBreakdown): boolean {
+function hasAnyRubricMarks(r: RubricBreakdown, scores?: Record<string, number>): boolean {
+  if (scores && Object.values(scores).some((v) => Number(v) > 0)) return true;
   return (
     r.repoAndGitignore +
       r.conventionalCommits +
@@ -553,7 +663,7 @@ export async function syncSubmissionsFromGoogleSheet(
       const hasMarks = !isNaN(parsedMarks) && row.TotalMarks !== '' && row.TotalMarks !== undefined;
       const rowRemarks = String(row.FacultyRemarks || '');
       const rowSource = String(row.SourceCode || '');
-      const parsedRubric = parseRubricJson(row.RubricJson);
+      const parsedRubricPayload = parseRubricJson(row.RubricJson);
 
       const studentMatch = roster.find(
         (s) =>
@@ -579,8 +689,8 @@ export async function syncSubmissionsFromGoogleSheet(
             : cur.status;
         const nextTotal = hasMarks && nextStatus !== 'Submitted' ? parsedMarks : cur.totalMarks;
         const nextRubric =
-          parsedRubric ||
-          (hasAnyRubricMarks(cur.rubric)
+          parsedRubricPayload?.rubric ||
+          (hasAnyRubricMarks(cur.rubric, cur.rubricScores)
             ? cur.rubric
             : nextStatus === 'Evaluated' && nextTotal > 0
               ? distributeRubricFallback(nextTotal)
@@ -595,6 +705,10 @@ export async function syncSubmissionsFromGoogleSheet(
             cur.status === 'Submitted' && rowSource ? rowSource : cur.sourceCode || rowSource,
           status: nextStatus,
           rubric: nextRubric,
+          rubricScores: parsedRubricPayload?.rubricScores || cur.rubricScores,
+          rubricCriteriaSnapshot:
+            parsedRubricPayload?.rubricCriteriaSnapshot || cur.rubricCriteriaSnapshot,
+          maxMarks: parsedRubricPayload?.maxMarks || cur.maxMarks,
           totalMarks: nextTotal,
           facultyRemarks: rowRemarks || cur.facultyRemarks,
         };
@@ -603,7 +717,7 @@ export async function syncSubmissionsFromGoogleSheet(
 
       const resolvedTotal = hasMarks ? parsedMarks : 0;
       const resolvedRubric =
-        parsedRubric ||
+        parsedRubricPayload?.rubric ||
         (rowStatus === 'Evaluated' && resolvedTotal > 0
           ? distributeRubricFallback(resolvedTotal)
           : {
@@ -629,6 +743,9 @@ export async function syncSubmissionsFromGoogleSheet(
         status: rowStatus,
         sourceCode: rowSource,
         rubric: resolvedRubric,
+        rubricScores: parsedRubricPayload?.rubricScores,
+        rubricCriteriaSnapshot: parsedRubricPayload?.rubricCriteriaSnapshot,
+        maxMarks: parsedRubricPayload?.maxMarks,
         totalMarks: resolvedTotal,
         facultyRemarks: rowRemarks,
       });
@@ -847,7 +964,11 @@ export async function recordSubmissionToSheetAndLocal(
         'Source Code': record.sourceCode,
         'Total Marks': record.totalMarks,
         'Faculty Remarks': record.facultyRemarks,
-        'Rubric Json': JSON.stringify(record.rubric),
+        'Rubric Json': JSON.stringify({
+          scores: record.rubricScores || record.rubric,
+          criteria: record.rubricCriteriaSnapshot,
+          maxMarks: record.maxMarks,
+        }),
       }),
     });
     return { syncedToSheet: true };

@@ -1,6 +1,10 @@
 import React, { useMemo } from 'react';
 import { ArrowLeft, Printer } from 'lucide-react';
-import { SubmissionRecord } from '@/src/lib/sheetsAndAuth';
+import {
+  SubmissionRecord,
+  getRubricMaxTotal,
+  loadRubricCriteria,
+} from '@/src/lib/sheetsAndAuth';
 import { buildSandboxedPreviewHtml } from '@/src/lib/sandboxPreview';
 
 interface Props {
@@ -26,14 +30,27 @@ export const SubmissionPdfReport: React.FC<Props> = ({
     );
   }, [submission, repoFiles]);
 
-  const rubricRows = [
-    { label: '1. Git Repository Initialization & .gitignore', max: 5, score: submission.rubric.repoAndGitignore },
-    { label: '2. Meaningful Conventional Commits (feat/fix/style)', max: 10, score: submission.rubric.conventionalCommits },
-    { label: '3. Module Branching & Conflict Resolution', max: 10, score: submission.rubric.branchingAndConflicts },
-    { label: '4. Pull Request & Peer Code Review', max: 10, score: submission.rubric.prsAndCodeReview },
-    { label: '5. GitHub Actions CI/CD Validation', max: 5, score: submission.rubric.ciPipeline },
-    { label: '6. Working HTML5/CSS3/JS Output & Viva', max: 10, score: submission.rubric.workingPageAndViva },
-  ];
+  const rubricCriteria = useMemo(() => {
+    if (submission.rubricCriteriaSnapshot && submission.rubricCriteriaSnapshot.length > 0) {
+      return submission.rubricCriteriaSnapshot;
+    }
+    return loadRubricCriteria();
+  }, [submission.rubricCriteriaSnapshot]);
+
+  const maxTotal = useMemo(() => {
+    return submission.maxMarks && submission.maxMarks > 0
+      ? submission.maxMarks
+      : getRubricMaxTotal(rubricCriteria);
+  }, [submission.maxMarks, rubricCriteria]);
+
+  const rubricRows = rubricCriteria.map((c) => {
+    const legacyMap = submission.rubric as unknown as Record<string, number>;
+    const score =
+      submission.rubricScores?.[c.id] !== undefined
+        ? Number(submission.rubricScores[c.id]) || 0
+        : Number(legacyMap?.[c.id]) || 0;
+    return { label: c.label, max: c.maxMarks, score };
+  });
 
   return (
     <div className="mx-auto max-w-[980px] px-6 py-6">
@@ -139,7 +156,7 @@ export const SubmissionPdfReport: React.FC<Props> = ({
 
         <section>
           <h2 className="mb-2.5 text-sm font-bold text-slate-900">
-            Faculty Evaluation Rubric (Total: {submission.totalMarks} / 50)
+            Faculty Evaluation Rubric (Total: {submission.totalMarks} / {maxTotal})
           </h2>
           <div className="overflow-hidden rounded-lg border border-slate-200">
             <table className="w-full border-collapse text-left text-xs">
@@ -164,9 +181,9 @@ export const SubmissionPdfReport: React.FC<Props> = ({
                 ))}
                 <tr className="bg-slate-50 font-bold">
                   <td className="px-4 py-2.5 text-slate-900">Total Marks Awarded</td>
-                  <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-600">50</td>
+                  <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-600">{maxTotal}</td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums text-teal-800">
-                    {submission.totalMarks} / 50
+                    {submission.totalMarks} / {maxTotal}
                   </td>
                 </tr>
               </tbody>
@@ -219,7 +236,7 @@ export const SubmissionPdfReport: React.FC<Props> = ({
             <div>
               <div className="mb-8 font-semibold text-slate-900">Faculty Evaluator Signature</div>
               <div className="border-t border-slate-400 pt-1 text-[11px] text-slate-500">
-                Verified ({submission.totalMarks} / 50)
+                Verified ({submission.totalMarks} / {maxTotal})
               </div>
             </div>
           </div>
