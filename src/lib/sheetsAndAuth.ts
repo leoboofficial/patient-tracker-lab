@@ -427,6 +427,84 @@ export async function syncRosterFromGoogleSheet(
   };
 }
 
+export function distributeRubricFallback(totalMarks: number): RubricBreakdown {
+  const maxes: Array<{ key: keyof RubricBreakdown; max: number }> = [
+    { key: 'repoAndGitignore', max: 5 },
+    { key: 'conventionalCommits', max: 10 },
+    { key: 'branchingAndConflicts', max: 10 },
+    { key: 'prsAndCodeReview', max: 10 },
+    { key: 'ciPipeline', max: 5 },
+    { key: 'workingPageAndViva', max: 10 },
+  ];
+  const clamped = Math.max(0, Math.min(50, Math.round(totalMarks)));
+  if (clamped >= 50) {
+    return {
+      repoAndGitignore: 5,
+      conventionalCommits: 10,
+      branchingAndConflicts: 10,
+      prsAndCodeReview: 10,
+      ciPipeline: 5,
+      workingPageAndViva: 10,
+    };
+  }
+  const out: RubricBreakdown = {
+    repoAndGitignore: 0,
+    conventionalCommits: 0,
+    branchingAndConflicts: 0,
+    prsAndCodeReview: 0,
+    ciPipeline: 0,
+    workingPageAndViva: 0,
+  };
+  let remaining = clamped;
+  for (let i = 0; i < maxes.length; i++) {
+    const { key, max } = maxes[i];
+    const share = i === maxes.length - 1 ? remaining : Math.min(max, Math.round((clamped * max) / 50));
+    const bounded = Math.max(0, Math.min(max, Math.min(remaining, share)));
+    out[key] = bounded;
+    remaining -= bounded;
+  }
+  for (const { key, max } of maxes) {
+    if (remaining <= 0) break;
+    const room = max - out[key];
+    if (room > 0) {
+      const add = Math.min(room, remaining);
+      out[key] += add;
+      remaining -= add;
+    }
+  }
+  return out;
+}
+
+function parseRubricJson(raw: unknown): RubricBreakdown | null {
+  if (!raw || typeof raw !== 'string') return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<RubricBreakdown>;
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    return {
+      repoAndGitignore: Number(parsed.repoAndGitignore) || 0,
+      conventionalCommits: Number(parsed.conventionalCommits) || 0,
+      branchingAndConflicts: Number(parsed.branchingAndConflicts) || 0,
+      prsAndCodeReview: Number(parsed.prsAndCodeReview) || 0,
+      ciPipeline: Number(parsed.ciPipeline) || 0,
+      workingPageAndViva: Number(parsed.workingPageAndViva) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function hasAnyRubricMarks(r: RubricBreakdown): boolean {
+  return (
+    r.repoAndGitignore +
+      r.conventionalCommits +
+      r.branchingAndConflicts +
+      r.prsAndCodeReview +
+      r.ciPipeline +
+      r.workingPageAndViva >
+    0
+  );
+}
+
 export async function syncSubmissionsFromGoogleSheet(
   appsScriptUrl: string
 ): Promise<SubmissionRecord[]> {
@@ -451,6 +529,7 @@ export async function syncSubmissionsFromGoogleSheet(
         FacultyRemarks?: string;
         Branch?: string;
         FilePath?: string;
+        RubricJson?: string;
       }>;
     };
     if (!Array.isArray(data.submissions)) return localSubs;
@@ -474,6 +553,7 @@ export async function syncSubmissionsFromGoogleSheet(
       const hasMarks = !isNaN(parsedMarks) && row.TotalMarks !== '' && row.TotalMarks !== undefined;
       const rowRemarks = String(row.FacultyRemarks || '');
       const rowSource = String(row.SourceCode || '');
+      const parsedRubric = parseRubricJson(row.RubricJson);
 
       const studentMatch = roster.find(
         (s) =>
@@ -497,6 +577,14 @@ export async function syncSubmissionsFromGoogleSheet(
           rowStatus === 'Evaluated' || rowStatus === 'Needs Revision'
             ? rowStatus
             : cur.status;
+        const nextTotal = hasMarks && nextStatus !== 'Submitted' ? parsedMarks : cur.totalMarks;
+        const nextRubric =
+          parsedRubric ||
+          (hasAnyRubricMarks(cur.rubric)
+            ? cur.rubric
+            : nextStatus === 'Evaluated' && nextTotal > 0
+              ? distributeRubricFallback(nextTotal)
+              : cur.rubric);
         merged[existingIdx] = {
           ...cur,
           timestamp:
@@ -506,11 +594,26 @@ export async function syncSubmissionsFromGoogleSheet(
           sourceCode:
             cur.status === 'Submitted' && rowSource ? rowSource : cur.sourceCode || rowSource,
           status: nextStatus,
-          totalMarks: hasMarks && nextStatus !== 'Submitted' ? parsedMarks : cur.totalMarks,
+          rubric: nextRubric,
+          totalMarks: nextTotal,
           facultyRemarks: rowRemarks || cur.facultyRemarks,
         };
         continue;
       }
+
+      const resolvedTotal = hasMarks ? parsedMarks : 0;
+      const resolvedRubric =
+        parsedRubric ||
+        (rowStatus === 'Evaluated' && resolvedTotal > 0
+          ? distributeRubricFallback(resolvedTotal)
+          : {
+              repoAndGitignore: 0,
+              conventionalCommits: 0,
+              branchingAndConflicts: 0,
+              prsAndCodeReview: 0,
+              ciPipeline: 0,
+              workingPageAndViva: 0,
+            });
 
       merged.push({
         id: `sheet_${regNo}_${Date.parse(String(row.Timestamp || '')) || merged.length}`,
@@ -525,15 +628,8 @@ export async function syncSubmissionsFromGoogleSheet(
         repoUrl,
         status: rowStatus,
         sourceCode: rowSource,
-        rubric: {
-          repoAndGitignore: 0,
-          conventionalCommits: 0,
-          branchingAndConflicts: 0,
-          prsAndCodeReview: 0,
-          ciPipeline: 0,
-          workingPageAndViva: 0,
-        },
-        totalMarks: hasMarks ? parsedMarks : 0,
+        rubric: resolvedRubric,
+        totalMarks: resolvedTotal,
         facultyRemarks: rowRemarks,
       });
     }
@@ -751,6 +847,7 @@ export async function recordSubmissionToSheetAndLocal(
         'Source Code': record.sourceCode,
         'Total Marks': record.totalMarks,
         'Faculty Remarks': record.facultyRemarks,
+        'Rubric Json': JSON.stringify(record.rubric),
       }),
     });
     return { syncedToSheet: true };
@@ -803,7 +900,7 @@ function getOrCreateSubmissionSheet_(ss) {
     sheet.appendRow([
       "Timestamp", "Official Email", "Reg No", "Student Name",
       "Exercise Title", "Status", "Source Code", "Total Marks",
-      "Faculty Remarks", "Branch", "File Path"
+      "Faculty Remarks", "Branch", "File Path", "Rubric Json"
     ]);
   }
   return sheet;
@@ -870,7 +967,8 @@ function doGet(e) {
         TotalMarks: subRows[j][7] !== undefined && subRows[j][7] !== "" ? Number(subRows[j][7]) : "",
         FacultyRemarks: String(subRows[j][8] || ""),
         Branch: String(subRows[j][9] || ""),
-        FilePath: String(subRows[j][10] || "")
+        FilePath: String(subRows[j][10] || ""),
+        RubricJson: String(subRows[j][11] || "")
       });
     }
     return ContentService.createTextOutput(JSON.stringify({ ok: true, submissions: submissions }))
@@ -900,7 +998,8 @@ function doPost(e) {
       data["Total Marks"] !== undefined ? data["Total Marks"] : "",
       data["Faculty Remarks"] || "",
       data.Branch || "",
-      data["File Path"] || ""
+      data["File Path"] || "",
+      data["Rubric Json"] || ""
     ];
     var updatedRow = -1;
     for (var i = 1; i < rows.length; i++) {

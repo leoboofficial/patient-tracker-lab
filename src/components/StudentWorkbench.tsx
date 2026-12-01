@@ -14,6 +14,7 @@ import {
   Lock,
   LogOut,
   Play,
+  RefreshCw,
   RotateCcw,
   TableProperties,
 } from 'lucide-react';
@@ -141,6 +142,8 @@ export const StudentWorkbench: React.FC<Props> = ({
   const [pushPermissionBlocked, setPushPermissionBlocked] = useState(false);
   const [repoAccessDiag, setRepoAccessDiag] = useState<RepoAccessDiagnostics | null>(null);
 
+  const [evalRefreshBusy, setEvalRefreshBusy] = useState(false);
+
   const taskMeta = useMemo(() => {
     if (!student) return null;
     return (
@@ -150,15 +153,33 @@ export const StudentWorkbench: React.FC<Props> = ({
 
   const currentSubmission = useMemo(() => {
     if (!student) return null;
+    const stuEmail = student.email.toLowerCase();
+    const stuReg = student.regNo.toUpperCase();
     return (
       submissions.find(
         (s) =>
-          s.officialEmail.toLowerCase() === student.email.toLowerCase() &&
-          s.regNo.toUpperCase() === student.regNo.toUpperCase() &&
-          s.filePath === student.filePath
-      ) || null
+          s.regNo.toUpperCase() === stuReg &&
+          (s.filePath === student.filePath || s.exerciseTitle === student.exerciseTitle) &&
+          (!s.officialEmail || s.officialEmail.toLowerCase() === stuEmail)
+      ) ||
+      submissions.find(
+        (s) =>
+          s.regNo.toUpperCase() === stuReg &&
+          (s.filePath === student.filePath || s.exerciseTitle === student.exerciseTitle)
+      ) ||
+      null
     );
   }, [submissions, student]);
+
+  // Preload reference files so PDF rendered preview works right after login
+  useEffect(() => {
+    loadAllReferenceFiles()
+      .then((files) => {
+        setRepoFiles((prev) => (Object.keys(prev).length === 0 ? files : prev));
+        setStorageRefCode((prev) => prev || files['shared/storage.js'] || '');
+      })
+      .catch(() => {});
+  }, []);
 
   // Sync student auth state to parent header
   useEffect(() => {
@@ -250,6 +271,21 @@ export const StudentWorkbench: React.FC<Props> = ({
       setLoginError('Unable to verify student account. Please contact your faculty.');
     } finally {
       setLoginBusy(false);
+    }
+  }
+
+  async function handleRefreshEvaluationStatus() {
+    setEvalRefreshBusy(true);
+    try {
+      const latestSettings = loadLabSettings();
+      if (latestSettings.appsScriptUrl.trim()) {
+        const synced = await syncSubmissionsFromGoogleSheet(latestSettings.appsScriptUrl);
+        setSubmissions(synced);
+      } else {
+        setSubmissions(loadSubmissions());
+      }
+    } finally {
+      setEvalRefreshBusy(false);
     }
   }
 
@@ -1006,6 +1042,17 @@ export const StudentWorkbench: React.FC<Props> = ({
     );
   }
 
+  // Printable PDF Report View (accessible immediately after login once evaluated)
+  if (showPdfReport && currentSubmission) {
+    return (
+      <SubmissionPdfReport
+        submission={currentSubmission}
+        repoFiles={repoFiles}
+        onClose={() => setShowPdfReport(false)}
+      />
+    );
+  }
+
   // STEP 2: Clone Faculty Repository
   if (!cloned) {
     return (
@@ -1054,6 +1101,50 @@ export const StudentWorkbench: React.FC<Props> = ({
               <strong className="font-mono text-slate-900">{student.filePath}</strong>
             </div>
           </div>
+
+          {currentSubmission?.status === 'Evaluated' ? (
+            <div className="mt-4 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-emerald-950">
+                  Faculty Evaluation Complete · {currentSubmission.totalMarks} / 50
+                </span>
+                <span className="rounded bg-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                  PDF Ready
+                </span>
+              </div>
+              {currentSubmission.facultyRemarks && (
+                <p className="mt-1.5 text-emerald-900">
+                  <strong>Remarks:</strong> {currentSubmission.facultyRemarks}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowPdfReport(true)}
+                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
+              >
+                <FileText className="h-4 w-4" />
+                View &amp; Print Hard-Copy Lab Record PDF ({currentSubmission.totalMarks}/50)
+              </button>
+            </div>
+          ) : (
+            <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-600">
+              <span>
+                Evaluation Status:{' '}
+                <strong className="text-slate-900">
+                  {currentSubmission ? currentSubmission.status : 'Not Yet Evaluated'}
+                </strong>
+              </span>
+              <button
+                type="button"
+                disabled={evalRefreshBusy}
+                onClick={handleRefreshEvaluationStatus}
+                className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3 w-3 ${evalRefreshBusy ? 'animate-spin' : ''}`} />
+                Check Status
+              </button>
+            </div>
+          )}
 
           {banner && (
             <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
@@ -1169,17 +1260,6 @@ export const StudentWorkbench: React.FC<Props> = ({
           onClose={() => setManualOpen(false)}
         />
       </div>
-    );
-  }
-
-  // STEP 4: Printable PDF Report View (when opened)
-  if (showPdfReport && currentSubmission) {
-    return (
-      <SubmissionPdfReport
-        submission={currentSubmission}
-        repoFiles={repoFiles}
-        onClose={() => setShowPdfReport(false)}
-      />
     );
   }
 

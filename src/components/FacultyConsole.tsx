@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   FileSpreadsheet,
+  FileText,
   FolderGit2,
   GitBranch,
   GitMerge,
@@ -74,6 +75,7 @@ import {
 } from '@/src/lib/sheetsAndAuth';
 import { LabManualModal } from '@/src/components/LabManualModal';
 import { FormFieldGuidePanel } from '@/src/components/FormFieldGuidePanel';
+import { SubmissionPdfReport } from '@/src/components/SubmissionPdfReport';
 
 interface Props {
   githubConfig: GitHubConfig | null;
@@ -142,6 +144,7 @@ export const FacultyConsole: React.FC<Props> = ({
   // Submissions & Rubric Evaluation
   const [submissions, setSubmissions] = useState<SubmissionRecord[]>(() => loadSubmissions());
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
+  const [pdfSubId, setPdfSubId] = useState<string | null>(null);
   const [evalRubric, setEvalRubric] = useState<RubricBreakdown>({
     repoAndGitignore: 5,
     conventionalCommits: 10,
@@ -848,6 +851,11 @@ export const FacultyConsole: React.FC<Props> = ({
   const selectedSubmission = useMemo(
     () => submissions.find((s) => s.id === selectedSubId) || null,
     [submissions, selectedSubId]
+  );
+
+  const pdfSubmission = useMemo(
+    () => submissions.find((s) => s.id === pdfSubId) || null,
+    [submissions, pdfSubId]
   );
 
   function openEvaluator(sub: SubmissionRecord) {
@@ -1911,7 +1919,15 @@ export const FacultyConsole: React.FC<Props> = ({
       )}
 
       {/* TAB 3: SUBMISSIONS & RUBRIC EVALUATION */}
-      {activeTab === 'submissions' && (
+      {activeTab === 'submissions' && pdfSubmission && (
+        <SubmissionPdfReport
+          submission={pdfSubmission}
+          repoFiles={refFilesCache}
+          onClose={() => setPdfSubId(null)}
+        />
+      )}
+
+      {activeTab === 'submissions' && !pdfSubmission && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-slate-600">
@@ -2112,13 +2128,25 @@ export const FacultyConsole: React.FC<Props> = ({
                       {sub.status === 'Evaluated' ? `${sub.totalMarks} / 50` : '—'}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openEvaluator(sub)}
-                        className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                      >
-                        {sub.status === 'Evaluated' ? 'Edit Evaluation' : 'Evaluate'}
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        {sub.status === 'Evaluated' && (
+                          <button
+                            type="button"
+                            onClick={() => setPdfSubId(sub.id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                            PDF
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openEvaluator(sub)}
+                          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                        >
+                          {sub.status === 'Evaluated' ? 'Edit Evaluation' : 'Evaluate'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

@@ -155,7 +155,7 @@ export const SubmissionPdfReport: React.FC<Props> = ({
           </pre>
         </section>
 
-        <section>
+        <section className="break-inside-avoid">
           <h2 className="mb-2.5 text-sm font-bold text-slate-900">
             Rendered Program Output
           </h2>
@@ -166,6 +166,29 @@ export const SubmissionPdfReport: React.FC<Props> = ({
               title="Submitted Program Output"
               className="h-[420px] w-full border-0 bg-slate-50"
             />
+          </div>
+        </section>
+
+        <section className="break-inside-avoid border-t border-slate-200 pt-6">
+          <div className="grid grid-cols-1 gap-6 text-xs text-slate-700 sm:grid-cols-3">
+            <div>
+              <div className="mb-8 font-semibold text-slate-900">Student Signature</div>
+              <div className="border-t border-slate-400 pt-1 text-[11px] text-slate-500">
+                {submission.studentName} ({submission.regNo})
+              </div>
+            </div>
+            <div>
+              <div className="mb-8 font-semibold text-slate-900">Date of Record Submission</div>
+              <div className="border-t border-slate-400 pt-1 text-[11px] text-slate-500">
+                {new Date().toLocaleDateString()}
+              </div>
+            </div>
+            <div>
+              <div className="mb-8 font-semibold text-slate-900">Faculty Evaluator Signature</div>
+              <div className="border-t border-slate-400 pt-1 text-[11px] text-slate-500">
+                Verified ({submission.totalMarks} / 50)
+              </div>
+            </div>
           </div>
         </section>
       </article>
