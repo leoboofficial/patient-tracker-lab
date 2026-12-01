@@ -325,7 +325,9 @@ export async function verifyStudentWithSheetOrLocal(
 
   if (appsScriptUrl.trim()) {
     try {
-      const url = `${appsScriptUrl.trim()}?action=verifyStudent&email=${encodeURIComponent(cleanEmail)}&regNo=${encodeURIComponent(cleanReg)}`;
+      const cleanUrl = appsScriptUrl.trim();
+      const sep = cleanUrl.includes('?') ? '&' : '?';
+      const url = `${cleanUrl}${sep}action=verifyStudent&email=${encodeURIComponent(cleanEmail)}&regNo=${encodeURIComponent(cleanReg)}&_ts=${Date.now()}`;
       const res = await fetch(url);
       if (res.ok) {
         const data = (await res.json()) as {
@@ -409,7 +411,7 @@ export async function syncRosterFromGoogleSheet(
   }
 
   const sep = cleanUrl.includes('?') ? '&' : '?';
-  const res = await fetch(`${cleanUrl}${sep}action=listStudents`);
+  const res = await fetch(`${cleanUrl}${sep}action=listStudents&_ts=${Date.now()}`);
   if (!res.ok) {
     throw new Error(`Google Sheet request failed (${res.status}).`);
   }
@@ -615,6 +617,63 @@ function hasAnyRubricMarks(r: RubricBreakdown, scores?: Record<string, number>):
   );
 }
 
+export async function syncRubricFromGoogleSheet(
+  appsScriptUrl: string
+): Promise<RubricCriterion[] | null> {
+  const cleanUrl = appsScriptUrl.trim();
+  if (!cleanUrl) return null;
+  try {
+    const sep = cleanUrl.includes('?') ? '&' : '?';
+    const res = await fetch(`${cleanUrl}${sep}action=listRubric&_ts=${Date.now()}`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      ok?: boolean;
+      rubric?: Array<{ id?: string; label?: string; maxMarks?: number | string }>;
+    };
+    if (!Array.isArray(data.rubric) || data.rubric.length === 0) {
+      return null;
+    }
+    const normalized: RubricCriterion[] = data.rubric
+      .map((item, idx) => ({
+        id: String(item.id || `criterion_${idx + 1}`).trim() || `criterion_${idx + 1}`,
+        label: String(item.label || `Criterion ${idx + 1}`).trim(),
+        maxMarks: Math.max(1, Math.round(Number(item.maxMarks) || 1)),
+      }))
+      .filter((c) => c.label.length > 0);
+    if (normalized.length === 0) return null;
+    saveRubricCriteria(normalized);
+    return loadRubricCriteria();
+  } catch {
+    return null;
+  }
+}
+
+export async function saveRubricToSheetAndLocal(
+  criteria: RubricCriterion[],
+  appsScriptUrl: string
+): Promise<{ syncedToSheet: boolean; reason?: 'no_url' | 'network_error' }> {
+  saveRubricCriteria(criteria);
+  const saved = loadRubricCriteria();
+  const cleanUrl = appsScriptUrl.trim();
+  if (!cleanUrl) {
+    return { syncedToSheet: false, reason: 'no_url' };
+  }
+  try {
+    await fetch(cleanUrl, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'saveRubric',
+        criteria: saved,
+      }),
+    });
+    return { syncedToSheet: true };
+  } catch {
+    return { syncedToSheet: false, reason: 'network_error' };
+  }
+}
+
 export async function syncSubmissionsFromGoogleSheet(
   appsScriptUrl: string
 ): Promise<SubmissionRecord[]> {
@@ -624,9 +683,10 @@ export async function syncSubmissionsFromGoogleSheet(
 
   try {
     const sep = cleanUrl.includes('?') ? '&' : '?';
-    const res = await fetch(`${cleanUrl}${sep}action=listSubmissions`);
+    const res = await fetch(`${cleanUrl}${sep}action=listSubmissions&_ts=${Date.now()}`);
     if (!res.ok) return localSubs;
     const data = (await res.json()) as {
+      ok?: boolean;
       submissions?: Array<{
         Timestamp?: string;
         OfficialEmail?: string;
@@ -646,7 +706,7 @@ export async function syncSubmissionsFromGoogleSheet(
 
     const roster = loadStudentRoster();
     const repoUrl = loadLabSettings().repoUrl;
-    const merged = [...localSubs];
+    const syncedList: SubmissionRecord[] = [];
 
     for (const row of data.submissions) {
       const email = String(row.OfficialEmail || '').trim().toLowerCase();
@@ -671,49 +731,16 @@ export async function syncSubmissionsFromGoogleSheet(
           (regNo && s.regNo.toUpperCase() === regNo)
       );
 
-      const existingIdx = merged.findIndex(
+      const prevLocal = localSubs.find(
         (s) =>
-          (regNo && s.regNo.toUpperCase() === regNo &&
+          (regNo &&
+            s.regNo.toUpperCase() === regNo &&
             ((rowFilePath && s.filePath === rowFilePath) ||
               (rowExTitle && s.exerciseTitle === rowExTitle))) ||
           (s.officialEmail.toLowerCase() === email &&
             s.regNo.toUpperCase() === regNo &&
             s.exerciseTitle === rowExTitle)
       );
-
-      if (existingIdx !== -1) {
-        const cur = merged[existingIdx];
-        const nextStatus =
-          rowStatus === 'Evaluated' || rowStatus === 'Needs Revision'
-            ? rowStatus
-            : cur.status;
-        const nextTotal = hasMarks && nextStatus !== 'Submitted' ? parsedMarks : cur.totalMarks;
-        const nextRubric =
-          parsedRubricPayload?.rubric ||
-          (hasAnyRubricMarks(cur.rubric, cur.rubricScores)
-            ? cur.rubric
-            : nextStatus === 'Evaluated' && nextTotal > 0
-              ? distributeRubricFallback(nextTotal)
-              : cur.rubric);
-        merged[existingIdx] = {
-          ...cur,
-          timestamp:
-            cur.status === 'Submitted' && row.Timestamp
-              ? String(row.Timestamp)
-              : cur.timestamp,
-          sourceCode:
-            cur.status === 'Submitted' && rowSource ? rowSource : cur.sourceCode || rowSource,
-          status: nextStatus,
-          rubric: nextRubric,
-          rubricScores: parsedRubricPayload?.rubricScores || cur.rubricScores,
-          rubricCriteriaSnapshot:
-            parsedRubricPayload?.rubricCriteriaSnapshot || cur.rubricCriteriaSnapshot,
-          maxMarks: parsedRubricPayload?.maxMarks || cur.maxMarks,
-          totalMarks: nextTotal,
-          facultyRemarks: rowRemarks || cur.facultyRemarks,
-        };
-        continue;
-      }
 
       const resolvedTotal = hasMarks ? parsedMarks : 0;
       const resolvedRubric =
@@ -729,16 +756,20 @@ export async function syncSubmissionsFromGoogleSheet(
               workingPageAndViva: 0,
             });
 
-      merged.push({
-        id: `sheet_${regNo}_${Date.parse(String(row.Timestamp || '')) || merged.length}`,
+      syncedList.push({
+        id:
+          prevLocal?.id ||
+          `sheet_${regNo}_${Date.parse(String(row.Timestamp || '')) || syncedList.length}`,
         timestamp: String(row.Timestamp || new Date().toISOString()),
         officialEmail: email,
         regNo,
-        studentName: String(row.StudentName || studentMatch?.name || 'Student'),
-        department: studentMatch?.department || 'MCA',
-        exerciseTitle: rowExTitle || studentMatch?.exerciseTitle || '',
-        branchName: String(row.Branch || studentMatch?.branchName || 'main'),
-        filePath: rowFilePath || studentMatch?.filePath || 'login/index.html',
+        studentName: String(row.StudentName || studentMatch?.name || prevLocal?.studentName || 'Student'),
+        department: studentMatch?.department || prevLocal?.department || 'MCA',
+        exerciseTitle: rowExTitle || studentMatch?.exerciseTitle || prevLocal?.exerciseTitle || '',
+        branchName: String(
+          row.Branch || studentMatch?.branchName || prevLocal?.branchName || 'main'
+        ),
+        filePath: rowFilePath || studentMatch?.filePath || prevLocal?.filePath || 'login/index.html',
         repoUrl,
         status: rowStatus,
         sourceCode: rowSource,
@@ -751,8 +782,8 @@ export async function syncSubmissionsFromGoogleSheet(
       });
     }
 
-    saveSubmissions(merged);
-    return merged;
+    saveSubmissions(syncedList);
+    return syncedList;
   } catch {
     return localSubs;
   }
@@ -1023,12 +1054,26 @@ function getOrCreateSubmissionSheet_(ss) {
       "Exercise Title", "Status", "Source Code", "Total Marks",
       "Faculty Remarks", "Branch", "File Path", "Rubric Json"
     ]);
+  } else {
+    var lastCol = sheet.getLastColumn();
+    if (lastCol < 12 || String(sheet.getRange(1, 12).getValue() || "").trim() === "") {
+      sheet.getRange(1, 12).setValue("Rubric Json");
+    }
+  }
+  return sheet;
+}
+
+function getOrCreateRubricSheet_(ss) {
+  var sheet = getSheetCaseInsensitive_(ss, ["rubric", "rubrics"]);
+  if (!sheet) {
+    sheet = ss.insertSheet("rubric");
+    sheet.appendRow(["Criterion ID", "Criterion Title", "Max Marks", "Order"]);
   }
   return sheet;
 }
 
 function doGet(e) {
-  var action = e.parameter.action;
+  var action = e && e.parameter ? e.parameter.action : "";
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   if (action === "verifyStudent") {
     var sheet = getSheetCaseInsensitive_(ss, ["students", "student"]);
@@ -1095,6 +1140,24 @@ function doGet(e) {
     return ContentService.createTextOutput(JSON.stringify({ ok: true, submissions: submissions }))
       .setMimeType(ContentService.MimeType.JSON);
   }
+  if (action === "listRubric") {
+    var rubSheet = getSheetCaseInsensitive_(ss, ["rubric", "rubrics"]);
+    var rubRows = rubSheet ? rubSheet.getDataRange().getValues() : [];
+    var rubric = [];
+    for (var k = 1; k < rubRows.length; k++) {
+      var critId = String(rubRows[k][0] || "").trim();
+      var critLabel = String(rubRows[k][1] || "").trim();
+      var critMax = Number(rubRows[k][2]);
+      if (!critLabel) continue;
+      rubric.push({
+        id: critId || ("criterion_" + k),
+        label: critLabel,
+        maxMarks: (!isNaN(critMax) && critMax > 0) ? critMax : 10
+      });
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, rubric: rubric }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
   return ContentService.createTextOutput(JSON.stringify({ ok: true }))
     .setMimeType(ContentService.MimeType.JSON);
 }
@@ -1108,6 +1171,7 @@ function doPost(e) {
     var targetEmail = String(data["Official Email"] || "").toLowerCase().trim();
     var targetReg = String(data["Reg No"] || "").toUpperCase().trim();
     var targetEx = String(data["Exercise Title"] || "").trim();
+    var targetFile = String(data["File Path"] || "").trim();
     var rowValues = [
       data.Timestamp || new Date().toISOString(),
       data["Official Email"] || "",
@@ -1127,7 +1191,9 @@ function doPost(e) {
       var rEmail = String(rows[i][1] || "").toLowerCase().trim();
       var rReg = String(rows[i][2] || "").toUpperCase().trim();
       var rEx = String(rows[i][4] || "").trim();
-      if (rReg === targetReg && (rEmail === targetEmail || !rEmail || !targetEmail) && rEx === targetEx) {
+      var rFile = String(rows[i][10] || "").trim();
+      if (rReg === targetReg && (rEmail === targetEmail || !rEmail || !targetEmail) &&
+          (rEx === targetEx || (targetFile && rFile === targetFile))) {
         updatedRow = i + 1;
         break;
       }
@@ -1136,6 +1202,29 @@ function doPost(e) {
       sheet.getRange(updatedRow, 1, 1, rowValues.length).setValues([rowValues]);
     } else {
       sheet.appendRow(rowValues);
+    }
+  } else if (data.action === "saveRubric") {
+    var rubSheet = getOrCreateRubricSheet_(ss);
+    var lastRow = rubSheet.getLastRow();
+    if (lastRow > 1) {
+      rubSheet.getRange(2, 1, lastRow - 1, 4).clearContent();
+    }
+    rubSheet.getRange(1, 1, 1, 4).setValues([["Criterion ID", "Criterion Title", "Max Marks", "Order"]]);
+    var criteria = Array.isArray(data.criteria) ? data.criteria : [];
+    var outRows = [];
+    for (var m = 0; m < criteria.length; m++) {
+      var item = criteria[m] || {};
+      var label = String(item.label || "").trim();
+      if (!label) continue;
+      outRows.push([
+        String(item.id || ("criterion_" + (m + 1))).trim(),
+        label,
+        Math.max(1, Number(item.maxMarks) || 1),
+        m + 1
+      ]);
+    }
+    if (outRows.length > 0) {
+      rubSheet.getRange(2, 1, outRows.length, 4).setValues(outRows);
     }
   } else if (data.action === "sendOtp") {
     MailApp.sendEmail(data.email, "PatientTracker Faculty Password Reset OTP", "Your OTP code is: " + data.otp);

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -15,6 +16,7 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
+  Save,
   TableProperties,
 } from 'lucide-react';
 import { TASKS_54 } from '@/src/data/tasks54';
@@ -51,6 +53,7 @@ import {
   parseGitHubRepoUrl,
   recordSubmissionToSheetAndLocal,
   resolveRepoForProgram,
+  syncRubricFromGoogleSheet,
   syncSubmissionsFromGoogleSheet,
   verifyStudentWithSheetOrLocal,
 } from '@/src/lib/sheetsAndAuth';
@@ -68,6 +71,64 @@ interface Props {
 }
 
 type EditorTab = 'assigned' | 'storage-ref';
+
+interface StudentDraftPayload {
+  code: string;
+  contributorsText?: string;
+  commitSummary?: string;
+  savedAt: string;
+}
+
+function getStudentDraftKey(regNo: string, filePath: string): string {
+  return `pt_mca_draft_${regNo.trim().toUpperCase()}_${filePath.trim()}`;
+}
+
+function readStudentDraft(regNo: string, filePath: string): StudentDraftPayload | null {
+  try {
+    const raw =
+      localStorage.getItem(getStudentDraftKey(regNo, filePath)) ??
+      localStorage.getItem(`pt_mca_draft_${regNo}_${filePath}`);
+    if (!raw) return null;
+    if (raw.trim().startsWith('{')) {
+      const parsed = JSON.parse(raw) as Partial<StudentDraftPayload>;
+      if (typeof parsed.code === 'string') {
+        return {
+          code: parsed.code,
+          contributorsText:
+            typeof parsed.contributorsText === 'string' ? parsed.contributorsText : undefined,
+          commitSummary:
+            typeof parsed.commitSummary === 'string' ? parsed.commitSummary : undefined,
+          savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : '',
+        };
+      }
+    }
+    return { code: raw, savedAt: '' };
+  } catch {
+    return null;
+  }
+}
+
+function writeStudentDraft(
+  regNo: string,
+  filePath: string,
+  payload: StudentDraftPayload
+): boolean {
+  try {
+    localStorage.setItem(getStudentDraftKey(regNo, filePath), JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function removeStudentDraft(regNo: string, filePath: string): void {
+  try {
+    localStorage.removeItem(getStudentDraftKey(regNo, filePath));
+    localStorage.removeItem(`pt_mca_draft_${regNo}_${filePath}`);
+  } catch {
+    // ignore
+  }
+}
 
 export const StudentWorkbench: React.FC<Props> = ({
   urlRollNo,
@@ -143,6 +204,8 @@ export const StudentWorkbench: React.FC<Props> = ({
   const [repoAccessDiag, setRepoAccessDiag] = useState<RepoAccessDiagnostics | null>(null);
 
   const [evalRefreshBusy, setEvalRefreshBusy] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
 
   const taskMeta = useMemo(() => {
     if (!student) return null;
@@ -199,6 +262,25 @@ export const StudentWorkbench: React.FC<Props> = ({
   useEffect(() => {
     onAuthChange?.(Boolean(student));
   }, [student, onAuthChange]);
+
+  // Flush unsaved code automatically on sudden tab close / reload
+  useEffect(() => {
+    if (!student || !cloned) return;
+    const flushDraft = () => {
+      writeStudentDraft(student.regNo, student.filePath, {
+        code: assignedCode,
+        contributorsText,
+        commitSummary,
+        savedAt: new Date().toISOString(),
+      });
+    };
+    window.addEventListener('beforeunload', flushDraft);
+    window.addEventListener('pagehide', flushDraft);
+    return () => {
+      window.removeEventListener('beforeunload', flushDraft);
+      window.removeEventListener('pagehide', flushDraft);
+    };
+  }, [student, cloned, assignedCode, contributorsText, commitSummary]);
 
   // Keep faculty repository link & PAT synced from URL params, connected repo modal, or Program mapping
   useEffect(() => {
@@ -276,7 +358,10 @@ export const StudentWorkbench: React.FC<Props> = ({
       const fileName = verified.filePath.split('/')[1] || verified.filePath;
       setCommitSummary(`implement ${fileName}`);
       if (latestSettings.appsScriptUrl.trim()) {
-        const synced = await syncSubmissionsFromGoogleSheet(latestSettings.appsScriptUrl);
+        const [synced] = await Promise.all([
+          syncSubmissionsFromGoogleSheet(latestSettings.appsScriptUrl),
+          syncRubricFromGoogleSheet(latestSettings.appsScriptUrl),
+        ]);
         setSubmissions(synced);
       } else {
         setSubmissions(loadSubmissions());
@@ -293,7 +378,10 @@ export const StudentWorkbench: React.FC<Props> = ({
     try {
       const latestSettings = loadLabSettings();
       if (latestSettings.appsScriptUrl.trim()) {
-        const synced = await syncSubmissionsFromGoogleSheet(latestSettings.appsScriptUrl);
+        const [synced] = await Promise.all([
+          syncSubmissionsFromGoogleSheet(latestSettings.appsScriptUrl),
+          syncRubricFromGoogleSheet(latestSettings.appsScriptUrl),
+        ]);
         setSubmissions(synced);
       } else {
         setSubmissions(loadSubmissions());
@@ -320,8 +408,7 @@ export const StudentWorkbench: React.FC<Props> = ({
       const parsed = parseGitHubRepoUrl(repoUrlInput);
       const token = studentTokenInput.trim() || githubConfig?.token || '';
 
-      const draftKey = `pt_mca_draft_${student.regNo}_${student.filePath}`;
-      const savedDraft = localStorage.getItem(draftKey);
+      const savedDraft = readStudentDraft(student.regNo, student.filePath);
 
       if (parsed && token) {
         const activeCfg: GitHubConfig = {
@@ -354,15 +441,29 @@ export const StudentWorkbench: React.FC<Props> = ({
             ]);
 
         const baseCode = remoteAssigned?.content ?? fallbackStarter;
-        const shouldRestoreDraft =
-          Boolean(savedDraft && savedDraft.trim()) &&
-          (!remoteAssigned || remoteAssigned.content.trim() === fallbackStarter.trim());
+        const shouldRestoreDraft = Boolean(
+          savedDraft && savedDraft.code.trim() && savedDraft.code !== baseCode
+        );
 
         setRepoFiles(refFiles);
-        setAssignedCode(shouldRestoreDraft && savedDraft ? savedDraft : baseCode);
+        setAssignedCode(shouldRestoreDraft && savedDraft ? savedDraft.code : baseCode);
         setClonedFileSha(remoteAssigned?.sha || '');
         setContributorsText(
-          remoteContrib?.content ?? '# Patient Tracker Student Contributors\n'
+          shouldRestoreDraft && savedDraft?.contributorsText
+            ? savedDraft.contributorsText
+            : remoteContrib?.content ?? '# Patient Tracker Student Contributors\n'
+        );
+        if (shouldRestoreDraft && savedDraft?.commitSummary) {
+          setCommitSummary(savedDraft.commitSummary);
+        }
+        setLastSavedAt(
+          shouldRestoreDraft && savedDraft?.savedAt
+            ? new Date(savedDraft.savedAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+              })
+            : null
         );
         setClonedContribSha(remoteContrib?.sha || '');
         setBranchReady(hasPersonal);
@@ -389,8 +490,8 @@ export const StudentWorkbench: React.FC<Props> = ({
             : {
                 type: isRepoEmpty ? 'info' : 'success',
                 text: isRepoEmpty
-                  ? `Connected to ${parsed.owner}/${parsed.repo}. Repository has no starter commits yet, so the starter template for ${student.filePath} was loaded${shouldRestoreDraft ? ' (restored your unsaved local draft)' : ''}.`
-                  : `Connected to ${parsed.owner}/${parsed.repo} (${sourceBranch}) and loaded ${student.filePath}${shouldRestoreDraft ? ' (restored your unsaved local draft)' : ''}.`,
+                  ? `Connected to ${parsed.owner}/${parsed.repo}. Repository has no starter commits yet, so the starter template for ${student.filePath} was loaded${shouldRestoreDraft ? ' (resumed your saved local code draft)' : ''}.`
+                  : `Connected to ${parsed.owner}/${parsed.repo} (${sourceBranch}) and loaded ${student.filePath}${shouldRestoreDraft ? ' (resumed your saved local code draft)' : ''}.`,
               }
         );
       } else {
@@ -409,14 +510,28 @@ export const StudentWorkbench: React.FC<Props> = ({
         const branchTree = state.branches[sourceBranch] || state.branches.main || refFiles;
 
         const baseCode = branchTree[student.filePath] ?? fallbackStarter;
-        const shouldRestoreDraft =
-          Boolean(savedDraft && savedDraft.trim()) &&
-          baseCode.trim() === fallbackStarter.trim();
+        const shouldRestoreDraft = Boolean(
+          savedDraft && savedDraft.code.trim() && savedDraft.code !== baseCode
+        );
 
         setRepoFiles({ ...refFiles, ...branchTree });
-        setAssignedCode(shouldRestoreDraft && savedDraft ? savedDraft : baseCode);
+        setAssignedCode(shouldRestoreDraft && savedDraft ? savedDraft.code : baseCode);
         setContributorsText(
-          branchTree['CONTRIBUTORS.txt'] ?? '# Patient Tracker Student Contributors\n'
+          shouldRestoreDraft && savedDraft?.contributorsText
+            ? savedDraft.contributorsText
+            : branchTree['CONTRIBUTORS.txt'] ?? '# Patient Tracker Student Contributors\n'
+        );
+        if (shouldRestoreDraft && savedDraft?.commitSummary) {
+          setCommitSummary(savedDraft.commitSummary);
+        }
+        setLastSavedAt(
+          shouldRestoreDraft && savedDraft?.savedAt
+            ? new Date(savedDraft.savedAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+              })
+            : null
         );
         setClonedFileSha(branchTree[student.filePath] || '');
         setClonedContribSha(branchTree['CONTRIBUTORS.txt'] || '');
@@ -436,7 +551,7 @@ export const StudentWorkbench: React.FC<Props> = ({
         }
         setBanner({
           type: 'info',
-          text: `Cloned repository in Local Lab mode (${sourceBranch}). Connect a GitHub token anytime to push to github.com.`,
+          text: `Cloned repository in Local Lab mode (${sourceBranch})${shouldRestoreDraft ? ' and resumed your saved local code draft' : ''}. Connect a GitHub token anytime to push to github.com.`,
         });
       }
     } catch (err) {
@@ -970,8 +1085,46 @@ export const StudentWorkbench: React.FC<Props> = ({
     });
   }
 
+  function saveCurrentDraft(options?: { showBanner?: boolean }) {
+    if (!student) return;
+    const nowIso = new Date().toISOString();
+    const saved = writeStudentDraft(student.regNo, student.filePath, {
+      code: assignedCode,
+      contributorsText,
+      commitSummary,
+      savedAt: nowIso,
+    });
+    if (saved) {
+      setLastSavedAt(
+        new Date(nowIso).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        })
+      );
+      setJustSaved(true);
+      setTimeout(() => setJustSaved(false), 1800);
+      if (options?.showBanner) {
+        setBanner({
+          type: 'success',
+          text: `Saved current code draft for ${student.filePath}. If you sign out or close the browser, you can resume right where you left off after logging back in.`,
+        });
+      }
+    } else if (options?.showBanner) {
+      setBanner({
+        type: 'error',
+        text: 'Unable to save draft to browser storage (storage quota full or blocked).',
+      });
+    }
+  }
+
   function handleEditorKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && key === 's') {
+      e.preventDefault();
+      saveCurrentDraft({ showBanner: true });
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && (key === 'v' || key === 'c' || key === 'x')) {
       e.preventDefault();
       setBanner({
@@ -1331,6 +1484,7 @@ export const StudentWorkbench: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => {
+                saveCurrentDraft();
                 setCloned(false);
                 setStudent(null);
               }}
@@ -1470,28 +1624,47 @@ export const StudentWorkbench: React.FC<Props> = ({
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-medium text-slate-500">
-                {activeTab === 'assigned' ? 'Copy/Paste Disabled' : 'Locked Reference File'}
+                {activeTab === 'assigned'
+                  ? lastSavedAt
+                    ? `Saved ${lastSavedAt} · Copy/Paste Disabled`
+                    : 'Copy/Paste Disabled'
+                  : 'Locked Reference File'}
               </span>
               {activeTab === 'assigned' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const starter = taskMeta?.starterCode || '';
-                    setAssignedCode(starter);
-                    setSandboxTested(false);
-                    try {
-                      localStorage.removeItem(`pt_mca_draft_${student.regNo}_${student.filePath}`);
-                    } catch {
-                      // ignore
-                    }
-                  }}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                  Reset Starter
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => saveCurrentDraft({ showBanner: true })}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold ${
+                      justSaved
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                        : 'border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100'
+                    }`}
+                  >
+                    {justSaved ? (
+                      <Check className="h-3 w-3" />
+                    ) : (
+                      <Save className="h-3 w-3" />
+                    )}
+                    {justSaved ? 'Saved' : 'Save Code'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const starter = taskMeta?.starterCode || '';
+                      setAssignedCode(starter);
+                      setSandboxTested(false);
+                      setLastSavedAt(null);
+                      removeStudentDraft(student.regNo, student.filePath);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Reset Starter
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -1504,13 +1677,22 @@ export const StudentWorkbench: React.FC<Props> = ({
                   const next = e.target.value;
                   setAssignedCode(next);
                   setSandboxTested(false);
-                  try {
-                    localStorage.setItem(
-                      `pt_mca_draft_${student.regNo}_${student.filePath}`,
-                      next
+                  const nowIso = new Date().toISOString();
+                  if (
+                    writeStudentDraft(student.regNo, student.filePath, {
+                      code: next,
+                      contributorsText,
+                      commitSummary,
+                      savedAt: nowIso,
+                    })
+                  ) {
+                    setLastSavedAt(
+                      new Date(nowIso).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })
                     );
-                  } catch {
-                    // ignore quota errors
                   }
                 }}
                 onCopy={(e) => blockClipboardAction(e, 'Copying')}

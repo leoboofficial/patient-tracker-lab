@@ -70,12 +70,13 @@ import {
   recordSubmissionToSheetAndLocal,
   resolveStudentBranchName,
   saveLabSettings,
-  saveRubricCriteria,
+  saveRubricToSheetAndLocal,
   saveStudentRoster,
   saveSubmissions,
   sendFacultyOtp,
   sha256Hex,
   syncRosterFromGoogleSheet,
+  syncRubricFromGoogleSheet,
   syncSubmissionsFromGitHub,
   syncSubmissionsFromGoogleSheet,
   updateFacultyPassword,
@@ -225,16 +226,21 @@ export const FacultyConsole: React.FC<Props> = ({
     }
     setSheetSyncBusy(true);
     try {
-      const [rosterResult, syncedSubs] = await Promise.all([
+      const [rosterResult, syncedSubs, syncedRubric] = await Promise.all([
         syncRosterFromGoogleSheet(targetUrl),
         syncSubmissionsFromGoogleSheet(targetUrl),
+        syncRubricFromGoogleSheet(targetUrl),
       ]);
       setSubmissions(syncedSubs);
+      if (syncedRubric) {
+        setRubricCriteria(syncedRubric);
+        setDraftCriteria(syncedRubric.map((c) => ({ ...c })));
+      }
       if (rosterResult.synced) {
         setRoster(rosterResult.roster);
         setStatusMsg({
           type: 'success',
-          text: `Saved & synced ${rosterResult.count} student(s) from Google Sheet.`,
+          text: `Synced ${rosterResult.count} student(s), ${syncedSubs.length} submission(s)${syncedRubric ? `, and ${syncedRubric.length} rubric criteria` : ''} from Google Sheet.`,
         });
       } else if (!options?.quietIfNeedsScriptUpdate || rosterResult.needsScriptUpdate) {
         setStatusMsg({
@@ -263,59 +269,78 @@ export const FacultyConsole: React.FC<Props> = ({
     return null;
   }
 
-  async function handleSyncSubmissionsNow() {
+  async function handleSyncSubmissionsFromSheetOnly() {
+    const savedScriptUrl = (appsScriptInput || loadLabSettings().appsScriptUrl).trim();
+    if (!savedScriptUrl) {
+      setStatusMsg({
+        type: 'error',
+        text: 'Enter and save your Google Apps Script Web App URL in 1. Repo & Sheet Setup first.',
+      });
+      return;
+    }
     setSubSyncBusy(true);
     setStatusMsg(null);
     try {
-      const savedScriptUrl = (appsScriptInput || loadLabSettings().appsScriptUrl).trim();
-      let latestRoster = roster;
-      if (savedScriptUrl) {
-        const [rosterRes] = await Promise.all([
-          syncRosterFromGoogleSheet(savedScriptUrl).catch(() => null),
-          syncSubmissionsFromGoogleSheet(savedScriptUrl),
-        ]);
-        if (rosterRes?.synced) {
-          latestRoster = rosterRes.roster;
-          setRoster(rosterRes.roster);
-        }
+      const [rosterRes, syncedSubs, syncedRubric] = await Promise.all([
+        syncRosterFromGoogleSheet(savedScriptUrl).catch(() => null),
+        syncSubmissionsFromGoogleSheet(savedScriptUrl),
+        syncRubricFromGoogleSheet(savedScriptUrl),
+      ]);
+      if (rosterRes?.synced) {
+        setRoster(rosterRes.roster);
       }
-
-      const effectiveCfg = getEffectiveGitHubConfig();
-      let ghSynced = 0;
-      if (effectiveCfg) {
-        const [branches, prs] = await Promise.all([
-          listBranches(effectiveCfg),
-          listPullRequests(effectiveCfg),
-        ]);
-        setGhBranches(branches);
-        setGhPrs(prs);
-        const ghRes = await syncSubmissionsFromGitHub(
-          effectiveCfg,
-          latestRoster,
-          branches,
-          prs
-        );
-        ghSynced = ghRes.syncedCount;
-        setSubmissions(ghRes.submissions);
-        setStatusMsg({
-          type: 'success',
-          text: `Synced ${ghRes.submissions.length} total submission(s) (${ghSynced} pulled from GitHub branches${savedScriptUrl ? ' + Google Sheet checked' : ''}).`,
-        });
-      } else {
-        const updatedSubs = loadSubmissions();
-        setSubmissions(updatedSubs);
-        setStatusMsg({
-          type: 'success',
-          text: `Loaded ${updatedSubs.length} submission(s)${savedScriptUrl ? ' from Google Sheet' : ''}.`,
-        });
+      if (syncedRubric) {
+        setRubricCriteria(syncedRubric);
+        setDraftCriteria(syncedRubric.map((c) => ({ ...c })));
       }
+      setSubmissions(syncedSubs);
+      setStatusMsg({
+        type: 'success',
+        text: `Synced ${syncedSubs.length} submission(s)${syncedRubric ? ` & ${syncedRubric.length} rubric criteria` : ''} from Google Sheet (deleted Sheet rows removed).`,
+      });
     } catch (err) {
       setStatusMsg({
         type: 'error',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Unable to sync student submissions from GitHub/Sheet.',
+        text: err instanceof Error ? err.message : 'Unable to sync submissions from Google Sheet.',
+      });
+    } finally {
+      setSubSyncBusy(false);
+    }
+  }
+
+  async function handlePullGitHubSubmissions() {
+    const effectiveCfg = getEffectiveGitHubConfig();
+    if (!effectiveCfg) {
+      setStatusMsg({
+        type: 'error',
+        text: 'Configure or connect a GitHub repository first to pull submissions from branches.',
+      });
+      return;
+    }
+    setSubSyncBusy(true);
+    setStatusMsg(null);
+    try {
+      const [branches, prs] = await Promise.all([
+        listBranches(effectiveCfg),
+        listPullRequests(effectiveCfg),
+      ]);
+      setGhBranches(branches);
+      setGhPrs(prs);
+      const ghRes = await syncSubmissionsFromGitHub(
+        effectiveCfg,
+        roster,
+        branches,
+        prs
+      );
+      setSubmissions(ghRes.submissions);
+      setStatusMsg({
+        type: 'success',
+        text: `Pulled ${ghRes.syncedCount} submission(s) from GitHub branches (${ghRes.submissions.length} total).`,
+      });
+    } catch (err) {
+      setStatusMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Unable to pull student submissions from GitHub.',
       });
     } finally {
       setSubSyncBusy(false);
@@ -327,15 +352,20 @@ export const FacultyConsole: React.FC<Props> = ({
     const savedScriptUrl = loadLabSettings().appsScriptUrl;
     let latestRoster = roster;
     if (savedScriptUrl) {
-      const [rosterRes] = await Promise.all([
+      const [rosterRes, syncedSubs, syncedRubric] = await Promise.all([
         syncRosterFromGoogleSheet(savedScriptUrl).catch(() => null),
         syncSubmissionsFromGoogleSheet(savedScriptUrl),
+        syncRubricFromGoogleSheet(savedScriptUrl),
       ]);
       if (rosterRes?.synced) {
         latestRoster = rosterRes.roster;
         setRoster(rosterRes.roster);
       }
-      setSubmissions(loadSubmissions());
+      if (syncedRubric) {
+        setRubricCriteria(syncedRubric);
+        setDraftCriteria(syncedRubric.map((c) => ({ ...c })));
+      }
+      setSubmissions(syncedSubs);
     }
 
     const effectiveCfg = getEffectiveGitHubConfig();
@@ -347,13 +377,15 @@ export const FacultyConsole: React.FC<Props> = ({
         ]);
         setGhBranches(branches);
         setGhPrs(prs);
-        const ghRes = await syncSubmissionsFromGitHub(
-          effectiveCfg,
-          latestRoster,
-          branches,
-          prs
-        );
-        setSubmissions(ghRes.submissions);
+        if (!savedScriptUrl) {
+          const ghRes = await syncSubmissionsFromGitHub(
+            effectiveCfg,
+            latestRoster,
+            branches,
+            prs
+          );
+          setSubmissions(ghRes.submissions);
+        }
       } catch (err) {
         if (githubConfig?.token) {
           setStatusMsg({
@@ -895,7 +927,7 @@ export const FacultyConsole: React.FC<Props> = ({
     setShowRubricEditor((prev) => !prev);
   }
 
-  function handleSaveRubricEditor(e: React.FormEvent) {
+  async function handleSaveRubricEditor(e: React.FormEvent) {
     e.preventDefault();
     const cleaned = draftCriteria
       .map((c, idx) => ({
@@ -911,7 +943,8 @@ export const FacultyConsole: React.FC<Props> = ({
       });
       return;
     }
-    saveRubricCriteria(cleaned);
+    const sheetUrl = (appsScriptInput || loadLabSettings().appsScriptUrl).trim();
+    const res = await saveRubricToSheetAndLocal(cleaned, sheetUrl);
     const saved = loadRubricCriteria();
     setRubricCriteria(saved);
     setDraftCriteria(saved.map((c) => ({ ...c })));
@@ -925,7 +958,11 @@ export const FacultyConsole: React.FC<Props> = ({
     setShowRubricEditor(false);
     setStatusMsg({
       type: 'success',
-      text: `Updated evaluation rubric (${saved.length} criteria, total ${getRubricMaxTotal(saved)} marks). New and edited evaluations will use this rubric.`,
+      text: `Updated evaluation rubric (${saved.length} criteria, total ${getRubricMaxTotal(saved)} marks). ${
+        res.syncedToSheet
+          ? 'Saved to Google Sheet (rubric tab).'
+          : 'Saved locally (attach Apps Script URL to store in Google Sheet).'
+      }`,
     });
   }
 
@@ -1361,14 +1398,6 @@ export const FacultyConsole: React.FC<Props> = ({
           </button>
           <button
             type="button"
-            onClick={refreshRepoData}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
-          </button>
-          <button
-            type="button"
             onClick={onOpenGitHubModal}
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
           >
@@ -1557,7 +1586,7 @@ export const FacultyConsole: React.FC<Props> = ({
               Repository Link &amp; Google Sheet Relay
             </h2>
             <p className="mt-1 text-xs text-slate-600">
-              Share your repository link with students so they can clone it directly from <span className="font-mono">#/student</span>. Optionally attach a Google Apps Script Web App URL to sync <span className="font-mono">students</span>, <span className="font-mono">submission</span>, and Password Reset OTP emails.
+              Share your repository link with students so they can clone it directly from <span className="font-mono">#/student</span>. Optionally attach a Google Apps Script Web App URL to sync <span className="font-mono">students</span>, <span className="font-mono">submission</span>, <span className="font-mono">rubric</span>, and Password Reset OTP emails.
             </p>
 
             <form onSubmit={handleSaveSettings} className="mt-4 space-y-3">
@@ -1704,13 +1733,31 @@ export const FacultyConsole: React.FC<Props> = ({
 
             <details className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
               <summary className="cursor-pointer font-semibold text-slate-800">
-                Optional: View Google Sheet Apps Script Code (students + submission + OTP)
+                Google Sheet Apps Script Code (<span className="font-mono">code.js</span> — students + submission + rubric + OTP)
               </summary>
               <div className="mt-2 space-y-2">
                 <p className="text-slate-600">
-                  Create a Google Sheet with <span className="font-mono font-semibold">students</span> (Email, RegNo, Name, Department, RollNo) and <span className="font-mono font-semibold">submission</span> (auto-created on first push if missing), paste this into Extensions → Apps Script, and deploy as Web App (Anyone with the link). Re-deploy a <strong>New version</strong> after updating this script.
+                  Create a Google Sheet with <span className="font-mono font-semibold">students</span> (Email, RegNo, Name, Department, RollNo). Both <span className="font-mono font-semibold">submission</span> and <span className="font-mono font-semibold">rubric</span> tabs are auto-created and synced on save. Paste this <span className="font-mono">code.js</span> into Extensions → Apps Script and deploy as Web App (Anyone with the link). Re-deploy a <strong>New version</strong> after updating this script.
                 </p>
-                <div className="flex justify-end">
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const blob = new Blob([APPS_SCRIPT_TEMPLATE], {
+                        type: 'text/javascript;charset=utf-8;',
+                      });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = 'code.js';
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Download className="h-3 w-3" />
+                    Download code.js
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -1718,13 +1765,13 @@ export const FacultyConsole: React.FC<Props> = ({
                       setCopiedScript(true);
                       setTimeout(() => setCopiedScript(false), 1800);
                     }}
-                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     <Copy className="h-3 w-3" />
-                    {copiedScript ? 'Copied' : 'Copy Script'}
+                    {copiedScript ? 'Copied code.js' : 'Copy code.js'}
                   </button>
                 </div>
-                <pre className="max-h-40 overflow-auto rounded bg-slate-950 p-2.5 font-mono text-[10px] text-slate-200">
+                <pre className="max-h-64 overflow-auto rounded bg-slate-950 p-3 font-mono text-[10px] leading-relaxed text-slate-200">
                   <code>{APPS_SCRIPT_TEMPLATE}</code>
                 </pre>
               </div>
@@ -2039,14 +2086,25 @@ export const FacultyConsole: React.FC<Props> = ({
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 Edit Rubric &amp; Marks ({activeMaxTotal})
               </button>
+              {(appsScriptInput || loadLabSettings().appsScriptUrl).trim() && (
+                <button
+                  type="button"
+                  disabled={subSyncBusy}
+                  onClick={handleSyncSubmissionsFromSheetOnly}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${subSyncBusy ? 'animate-spin' : ''}`} />
+                  {subSyncBusy ? 'Syncing Sheet...' : 'Sync from Sheet'}
+                </button>
+              )}
               <button
                 type="button"
                 disabled={subSyncBusy}
-                onClick={handleSyncSubmissionsNow}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-60"
+                onClick={handlePullGitHubSubmissions}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${subSyncBusy ? 'animate-spin' : ''}`} />
-                {subSyncBusy ? 'Syncing GitHub & Sheet...' : 'Sync from GitHub & Sheet'}
+                <GitBranch className="h-3.5 w-3.5" />
+                {subSyncBusy ? 'Pulling GitHub...' : 'Pull from GitHub'}
               </button>
               <button
                 type="button"
