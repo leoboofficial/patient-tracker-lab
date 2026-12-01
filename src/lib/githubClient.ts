@@ -20,12 +20,30 @@ export interface GitHubPullRequest {
   title: string;
   state: 'open' | 'closed';
   merged_at: string | null;
-  head: { ref: string; sha: string };
+  head: {
+    ref: string;
+    sha: string;
+    repo?: { name: string; owner: { login: string } } | null;
+  };
   base: { ref: string };
   user: { login: string };
   html_url: string;
   created_at: string;
   mergeable_state?: string;
+}
+
+export interface RepoAccessDiagnostics {
+  fullName: string;
+  defaultBranch: string;
+  canPush: boolean;
+  htmlUrl: string;
+  isPrivate: boolean;
+  ownerType: string;
+  authenticatedUser: string;
+  tokenType: 'none' | 'classic' | 'fine-grained';
+  oauthScopes: string[];
+  hasRepoScope: boolean;
+  diagnosticMessage: string;
 }
 
 export interface GitHubCommitItem {
@@ -90,7 +108,8 @@ export function isPatPermissionError(err: unknown): boolean {
     msg.includes('refusing to allow') ||
     msg.includes('lacks push permission') ||
     msg.includes('collaborator') ||
-    msg.includes('write permission')
+    msg.includes('write permission') ||
+    msg.includes('fine-grained pat')
   );
 }
 
@@ -150,11 +169,16 @@ async function ghFetch<T>(
     ) {
       if (endpoint.includes('.github/workflows')) {
         throw new Error(
-          `GitHub blocked workflow file update (${errMsg}). Enable "Workflows: Read and write" on your Fine-grained PAT (or check "workflow" scope on a Classic PAT).`
+          `GitHub blocked workflow file update (${errMsg}). Check the "workflow" scope on your Classic PAT (or "Workflows: Read and write" on Fine-grained PAT).`
+        );
+      }
+      if (cleanToken.startsWith('github_pat_')) {
+        throw new Error(
+          `GitHub rejected write access (403: ${errMsg}). Fine-grained PATs (github_pat_...) are locked to your personal Resource Owner and are blocked on organization/external repositories like ${cfg.owner}/${cfg.repo} even when all Read & Write permissions are checked. Fix: Generate a Classic PAT (Tokens (classic) -> ghp_...) with the "repo" scope checked and accept your Collaborator invite.`
         );
       }
       throw new Error(
-        `GitHub rejected write access (403: ${errMsg}). Fix: (1) Accept the Faculty Collaborator invitation for ${cfg.owner}/${cfg.repo} on GitHub, and (2) In your Fine-grained PAT, select Repository access -> Only select repositories (${cfg.owner}/${cfg.repo}) with Contents: Read and write + Pull requests: Read and write — or generate a Classic PAT (ghp_...) with the "repo" scope checked.`
+        `GitHub rejected write access (403: ${errMsg}). Fix: Ensure you use a Classic PAT (ghp_...) with the "repo" scope checked and accept the Collaborator invite for ${cfg.owner}/${cfg.repo} (or use "Fork & Push to My GitHub").`
       );
     }
     throw new Error(errMsg);
@@ -165,25 +189,122 @@ async function ghFetch<T>(
   return res.json() as Promise<T>;
 }
 
-export async function verifyRepoAccess(cfg: GitHubConfig): Promise<{
-  fullName: string;
-  defaultBranch: string;
-  canPush: boolean;
-  htmlUrl: string;
-}> {
-  const data = await ghFetch<{
+export async function verifyRepoAccess(cfg: GitHubConfig): Promise<RepoAccessDiagnostics> {
+  validateRepoSlug(cfg.owner, cfg.repo);
+  const cleanToken = sanitizeToken(cfg.token || '');
+
+  const repoData = await ghFetch<{
     full_name: string;
     default_branch: string;
+    private?: boolean;
+    owner?: { type?: string };
     permissions?: { push?: boolean };
     html_url: string;
   }>(cfg, `/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}`);
 
+  const canPush = Boolean(repoData.permissions?.push);
+  const isPrivate = Boolean(repoData.private);
+  const ownerType = repoData.owner?.type || 'User';
+
+  let authenticatedUser = '';
+  let tokenType: 'none' | 'classic' | 'fine-grained' = cleanToken
+    ? cleanToken.startsWith('github_pat_')
+      ? 'fine-grained'
+      : 'classic'
+    : 'none';
+  let oauthScopes: string[] = [];
+
+  if (cleanToken) {
+    try {
+      const userRes = await fetch('https://api.github.com/user', {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${cleanToken}`,
+        },
+      });
+      const scopesHeader = userRes.headers.get('x-oauth-scopes');
+      if (scopesHeader === null && cleanToken.startsWith('github_pat_')) {
+        tokenType = 'fine-grained';
+      } else if (scopesHeader !== null) {
+        tokenType = 'classic';
+        oauthScopes = scopesHeader
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+      if (userRes.ok) {
+        const userJson = (await userRes.json()) as { login?: string };
+        authenticatedUser = userJson.login || '';
+      }
+    } catch {
+      // Keep prefix-derived tokenType if /user lookup fails
+    }
+  }
+
+  const hasRepoScope =
+    tokenType === 'classic' &&
+    (oauthScopes.includes('repo') || (!isPrivate && oauthScopes.includes('public_repo')));
+
+  let diagnosticMessage = '';
+  if (cleanToken && !canPush) {
+    if (tokenType === 'fine-grained') {
+      diagnosticMessage = `Connected to ${cfg.owner}/${cfg.repo} in read-only mode. You are using a Fine-grained PAT (github_pat_...), which GitHub locks to your personal account (${authenticatedUser || 'your username'}) and blocks on ${ownerType === 'Organization' ? 'organization' : 'external'} repositories like ${cfg.owner}/${cfg.repo} — even when you enable all Read & Write permissions. Fix: In GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic), generate a Classic PAT (ghp_...) with the "repo" scope checked.`;
+    } else if (tokenType === 'classic' && !hasRepoScope) {
+      diagnosticMessage = `Connected to ${cfg.owner}/${cfg.repo} in read-only mode. Your Classic PAT (@${authenticatedUser || 'user'}) does not have the "repo" scope checked (detected scopes: ${oauthScopes.join(', ') || 'none'}). Regenerate a Tokens (classic) PAT with the top-level "repo" checkbox enabled.`;
+    } else {
+      diagnosticMessage = `Connected to ${cfg.owner}/${cfg.repo} in read-only mode. Your Classic PAT (@${authenticatedUser || 'user'}) has "repo" scope, which means @${authenticatedUser || 'your GitHub account'} has not accepted a Collaborator invite on ${cfg.owner}/${cfg.repo} yet. Accept the Collaborator invite on GitHub, OR click "Fork & Push to My GitHub" in Step 4 to submit via a cross-repository Pull Request.`;
+    }
+  }
+
   return {
-    fullName: data.full_name,
-    defaultBranch: data.default_branch || 'main',
-    canPush: Boolean(data.permissions?.push),
-    htmlUrl: data.html_url,
+    fullName: repoData.full_name,
+    defaultBranch: repoData.default_branch || 'main',
+    canPush,
+    htmlUrl: repoData.html_url,
+    isPrivate,
+    ownerType,
+    authenticatedUser,
+    tokenType,
+    oauthScopes,
+    hasRepoScope,
+    diagnosticMessage,
   };
+}
+
+export async function ensureFork(
+  upstreamCfg: GitHubConfig,
+  forkOwner: string
+): Promise<GitHubConfig> {
+  if (!forkOwner) {
+    throw new Error('Could not determine your GitHub username from your PAT.');
+  }
+  const forked = await ghFetch<{
+    name?: string;
+    owner?: { login?: string };
+  }>(
+    upstreamCfg,
+    `/repos/${encodeURIComponent(upstreamCfg.owner)}/${encodeURIComponent(upstreamCfg.repo)}/forks`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ default_branch_only: false }),
+    }
+  );
+  const forkCfg: GitHubConfig = {
+    owner: forked.owner?.login || forkOwner,
+    repo: forked.name || upstreamCfg.repo,
+    token: upstreamCfg.token,
+  };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      const branches = await listBranches(forkCfg);
+      if (branches.length > 0) return forkCfg;
+    } catch {
+      // GitHub provisions forks asynchronously; wait and retry
+    }
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  return forkCfg;
 }
 
 export async function createGitHubRepo(token: string, repoName: string, isPrivate: boolean): Promise<{

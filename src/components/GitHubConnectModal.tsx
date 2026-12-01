@@ -78,7 +78,10 @@ export const GitHubConnectModal: React.FC<Props> = ({
       };
       const meta = await verifyRepoAccess(cfg);
       if (cfg.token && !meta.canPush) {
-        setError('Connected, but this token lacks push permissions to this repository.');
+        setError(
+          meta.diagnosticMessage ||
+            'Connected, but this token lacks push permissions to this repository. Use a Classic PAT (ghp_...) with "repo" scope.'
+        );
         setLoading(false);
         return;
       }
@@ -232,11 +235,11 @@ export const GitHubConnectModal: React.FC<Props> = ({
                 required
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder="ghp_... or github_pat_... (repo / contents + pull_requests)"
+                placeholder="ghp_... (Use Classic PAT with 'repo' scope)"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-700 focus:outline-none"
               />
               <p className="mt-1 text-xs text-slate-500">
-                Requires Contents (Read &amp; Write) and Pull Requests (Read &amp; Write) permissions.
+                Use a <strong>Classic PAT</strong> (<span className="font-mono">Tokens (classic) → ghp_...</span>) with the <strong>repo</strong> scope checked. Fine-grained PATs (<span className="font-mono">github_pat_...</span>) are blocked on organization/faculty repositories even when Read &amp; Write is enabled.
               </p>
             </div>
 

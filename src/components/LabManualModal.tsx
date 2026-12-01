@@ -101,11 +101,11 @@ const STUDENT_SECTIONS = [
         ],
       },
       {
-        title: 'Step 02 — Generate Fine-Grained Personal Access Token',
+        title: 'Step 02 — Generate a Classic Personal Access Token (Important)',
         items: [
-          'Go to GitHub.com → Profile picture → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.',
-          'Under Repository access, select Only select repositories and choose your faculty’s lab repository.',
-          'Under Repository permissions, set Contents = Read and write and Pull requests = Read and write, then generate and copy the token (github_pat_...).',
+          'Go to GitHub.com → Profile picture → Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic).',
+          'Note: Do NOT use Fine-grained tokens (github_pat_...) for faculty/organization repositories — GitHub locks Fine-grained PATs to your personal account and blocks push (403) even when all Read & Write permissions are enabled.',
+          'Under Select scopes, check the top-level "repo" checkbox, click Generate token, and copy the token (ghp_...).',
         ],
       },
     ],
@@ -121,9 +121,9 @@ const STUDENT_SECTIONS = [
         ],
       },
       {
-        title: 'Step 02 — Clone Faculty Repository',
+        title: 'Step 02 — Connect Classic PAT & Open Workspace',
         items: [
-          'Verify the Faculty GitHub Repository Link, paste your Fine-Grained PAT (kept in browser memory only), and click Clone Repository & Open Editor.',
+          'Verify the read-only Program, Mapped Branch, and Faculty GitHub Repository Link, paste your Classic PAT (ghp_..., kept in browser memory only), and click Connect PAT & Open Exercise Editor.',
         ],
       },
       {

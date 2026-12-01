@@ -617,12 +617,28 @@ export async function syncSubmissionsFromGitHub(
     const batch = candidates.slice(i, i + BATCH_SIZE);
     const results = await Promise.all(
       batch.map(async (item) => {
-        try {
-          const remote = await getFileContent(cfg, item.filePath, item.branchName);
-          return { item, remote };
-        } catch {
-          return { item, remote: null };
+        const pr = prByBranch.get(item.branchName);
+        let remote: { content: string; sha: string } | null = null;
+        if (branchSet.has(item.branchName)) {
+          try {
+            remote = await getFileContent(cfg, item.filePath, item.branchName);
+          } catch {
+            remote = null;
+          }
         }
+        if (!remote && pr?.head?.repo?.owner?.login && pr.head.repo.name) {
+          try {
+            const forkCfg: GitHubConfig = {
+              owner: pr.head.repo.owner.login,
+              repo: pr.head.repo.name,
+              token: cfg.token,
+            };
+            remote = await getFileContent(forkCfg, item.filePath, pr.head.ref);
+          } catch {
+            remote = null;
+          }
+        }
+        return { item, remote };
       })
     );
 

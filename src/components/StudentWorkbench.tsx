@@ -21,8 +21,10 @@ import { TASKS_54 } from '@/src/data/tasks54';
 import {
   GitConflictError,
   GitHubConfig,
+  RepoAccessDiagnostics,
   createBranchFrom,
   createPullRequest,
+  ensureFork,
   getFileContent,
   isPatPermissionError,
   listBranches,
@@ -137,6 +139,7 @@ export const StudentWorkbench: React.FC<Props> = ({
   const [rollEntryInput, setRollEntryInput] = useState('');
   const [sandboxTested, setSandboxTested] = useState(false);
   const [pushPermissionBlocked, setPushPermissionBlocked] = useState(false);
+  const [repoAccessDiag, setRepoAccessDiag] = useState<RepoAccessDiagnostics | null>(null);
 
   const taskMeta = useMemo(() => {
     if (!student) return null;
@@ -162,11 +165,26 @@ export const StudentWorkbench: React.FC<Props> = ({
     onAuthChange?.(Boolean(student));
   }, [student, onAuthChange]);
 
-  // Keep faculty repository link synced from URL params, connected repo, or Program mapping
+  // Keep faculty repository link & PAT synced from URL params, connected repo modal, or Program mapping
   useEffect(() => {
-    setRepoUrlInput(resolveFacultyRepoUrl(githubConfig, student?.department));
-    if (githubConfig?.token && !studentTokenInput) {
+    const resolvedUrl = resolveFacultyRepoUrl(githubConfig, student?.department);
+    setRepoUrlInput(resolvedUrl);
+    if (githubConfig?.token && githubConfig.token !== studentTokenInput) {
       setStudentTokenInput(githubConfig.token);
+      if (cloned && githubConfig.owner && githubConfig.repo) {
+        verifyRepoAccess(githubConfig)
+          .then((meta) => {
+            setRepoAccessDiag(meta);
+            setPushPermissionBlocked(!meta.canPush);
+            if (meta.canPush) {
+              setBanner({
+                type: 'success',
+                text: `Updated GitHub PAT (@${meta.authenticatedUser || 'verified'}) with Push access to ${meta.fullName}.`,
+              });
+            }
+          })
+          .catch(() => {});
+      }
     }
   }, [githubConfig, student?.department]);
 
@@ -211,6 +229,7 @@ export const StudentWorkbench: React.FC<Props> = ({
       setRollEntryInput('');
       setSandboxTested(false);
       setPushPermissionBlocked(false);
+      setRepoAccessDiag(null);
       setBanner(null);
 
       const folder = verified.filePath.split('/')[0];
@@ -298,6 +317,7 @@ export const StudentWorkbench: React.FC<Props> = ({
         setClonedContribSha(remoteContrib?.sha || '');
         setBranchReady(hasPersonal);
         setSandboxTested(false);
+        setRepoAccessDiag(repoMeta);
         const lacksWrite = repoMeta !== null && !repoMeta.canPush;
         setPushPermissionBlocked(lacksWrite);
         setActiveTab('assigned');
@@ -306,7 +326,7 @@ export const StudentWorkbench: React.FC<Props> = ({
           lacksWrite
             ? {
                 type: 'error',
-                text: `Connected to ${parsed.owner}/${parsed.repo} in read-only mode (your PAT lacks Push permission). Check that you accepted the Collaborator invite on GitHub and enabled Contents: Read and write + Pull requests: Read and write on your Fine-grained PAT (or use a Classic PAT with "repo" scope). You can still code & test in Local Sandbox.`,
+                text: `${repoMeta.diagnosticMessage} You can still code & test in Local Sandbox.`,
               }
             : {
                 type: isRepoEmpty ? 'info' : 'success',
@@ -345,6 +365,7 @@ export const StudentWorkbench: React.FC<Props> = ({
         setBranchReady(hasPersonal);
         setSandboxTested(false);
         setPushPermissionBlocked(false);
+        setRepoAccessDiag(null);
         setActiveTab('assigned');
         setCloned(true);
         setBanner({
@@ -648,8 +669,116 @@ export const StudentWorkbench: React.FC<Props> = ({
       setBanner({
         type: 'success',
         text: sheetRes.syncedToSheet
-          ? `Saved ${student.filePath} backup to Google Sheet & Local Evaluator. Once your GitHub Collaborator invite / PAT Write access is ready, click "Push to ${student.branchName}" to commit it to GitHub.`
-          : `Saved ${student.filePath} backup locally in this browser. Once your GitHub Collaborator invite / PAT Write access is ready, click "Push to ${student.branchName}" to commit it to GitHub.`,
+          ? `Saved ${student.filePath} backup to Google Sheet & Local Evaluator. Once your GitHub Classic PAT / Collaborator access is ready, push it to GitHub.`
+          : `Saved ${student.filePath} backup locally in this browser. Once your GitHub Classic PAT / Collaborator access is ready, push it to GitHub.`,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleForkAndPushAndPr() {
+    if (!student) return;
+    if (!contributorsText.toLowerCase().includes(student.regNo.toLowerCase())) {
+      setBanner({
+        type: 'error',
+        text: 'Step 2 required: Add your Roll Number to CONTRIBUTORS.txt before pushing.',
+      });
+      return;
+    }
+    if (!sandboxTested) {
+      setBanner({
+        type: 'error',
+        text: 'Step 3 required: Click "Run & Verify in Local Sandbox" to test your output before pushing.',
+      });
+      return;
+    }
+    const fullMsg = `${commitType}: ${commitSummary.trim()}`;
+    if (!isConventionalCommit(fullMsg)) {
+      setBanner({
+        type: 'error',
+        text: 'Commit message must start with feat:, fix:, or style: followed by a short description.',
+      });
+      return;
+    }
+
+    const parsed = parseGitHubRepoUrl(repoUrlInput);
+    const token = studentTokenInput.trim() || githubConfig?.token || '';
+    if (!parsed || !token) {
+      setBanner({
+        type: 'error',
+        text: 'Connect a Classic PAT (ghp_... with "repo" scope) to fork and open a Pull Request.',
+      });
+      return;
+    }
+
+    setBusy(true);
+    setBanner(null);
+    try {
+      const upstreamCfg: GitHubConfig = { owner: parsed.owner, repo: parsed.repo, token };
+      const diag = repoAccessDiag || (await verifyRepoAccess(upstreamCfg));
+      setRepoAccessDiag(diag);
+
+      if (diag.tokenType === 'fine-grained') {
+        throw new Error(
+          'Cross-repository Pull Requests require a Classic PAT (Tokens (classic) → ghp_...) with the "repo" scope checked. Fine-grained PATs cannot open PRs on external/organization repositories.'
+        );
+      }
+      if (!diag.authenticatedUser) {
+        throw new Error('Could not verify your GitHub username from the PAT.');
+      }
+
+      const forkCfg = await ensureFork(upstreamCfg, diag.authenticatedUser);
+      await createBranchFrom(forkCfg, student.branchName, student.moduleBranch);
+      await putFileContent(
+        forkCfg,
+        student.filePath,
+        assignedCode,
+        fullMsg,
+        student.branchName
+      );
+      await putFileContent(
+        forkCfg,
+        'CONTRIBUTORS.txt',
+        contributorsText,
+        `${fullMsg} (update CONTRIBUTORS.txt)`,
+        student.branchName
+      );
+
+      const upstreamBranches = await listBranches(upstreamCfg);
+      const targetBase = upstreamBranches.some((b) => b.name === student.moduleBranch)
+        ? student.moduleBranch
+        : diag.defaultBranch || 'main';
+
+      let prSummary = `Pushed ${student.filePath} to your fork (${forkCfg.owner}/${forkCfg.repo} → ${student.branchName})`;
+      try {
+        const pr = await createPullRequest(
+          upstreamCfg,
+          `${student.regNo}: ${student.exerciseTitle}`,
+          `${forkCfg.owner}:${student.branchName}`,
+          targetBase,
+          `Submitted from fork by ${student.name} (${student.regNo}) for \`${student.filePath}\`.`
+        );
+        prSummary = `${prSummary} and opened PR #${pr.number} → ${upstreamCfg.owner}/${upstreamCfg.repo}:${targetBase}.`;
+      } catch (prErr) {
+        const prMsg = prErr instanceof Error ? prErr.message.toLowerCase() : '';
+        if (prMsg.includes('pull request already exists')) {
+          prSummary = `${prSummary} and updated your existing Pull Request to ${targetBase}.`;
+        } else {
+          throw prErr;
+        }
+      }
+
+      const sheetRes = await saveSubmissionRecord(assignedCode);
+      setBranchReady(true);
+      setBanner({
+        type: 'success',
+        text: `${prSummary}${sheetRes.syncedToSheet ? ' Synced to Google Sheet.' : ''}`,
+      });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Fork & Pull Request failed.',
       });
     } finally {
       setBusy(false);
@@ -1000,18 +1129,18 @@ export const StudentWorkbench: React.FC<Props> = ({
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700" htmlFor="cloneToken">
-                Your Existing GitHub PAT (Optional for Local Sandbox)
+                Your GitHub Classic PAT (Optional for Local Sandbox)
               </label>
               <input
                 id="cloneToken"
                 type="password"
                 value={studentTokenInput}
                 onChange={(e) => setStudentTokenInput(e.target.value)}
-                placeholder="ghp_... or github_pat_... (kept in memory only)"
+                placeholder="ghp_... (Classic PAT with 'repo' scope — kept in memory)"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs focus:border-teal-700 focus:outline-none"
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                Paste your PAT (with access to this faculty repository) so the editor can load &amp; push your branch, or leave empty to practice offline in the Local Sandbox.
+                Use a <strong>Classic PAT</strong> (GitHub → Settings → Developer settings → <strong>Tokens (classic)</strong> → check <strong>repo</strong>). Fine-grained PATs (<span className="font-mono">github_pat_...</span>) are locked to your personal account and stay read-only on organization/faculty repos even if all Read/Write boxes are checked. Leave empty for Local Sandbox.
               </p>
             </div>
 
@@ -1442,6 +1571,22 @@ export const StudentWorkbench: React.FC<Props> = ({
                     {busy ? 'Pushing...' : `Push to ${student.branchName}`}
                   </button>
 
+                  {pushPermissionBlocked &&
+                    hasContribEntry &&
+                    sandboxTested &&
+                    repoAccessDiag?.tokenType === 'classic' &&
+                    repoAccessDiag?.hasRepoScope && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleForkAndPushAndPr}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-60"
+                      >
+                        <GitPullRequest className="h-3.5 w-3.5" />
+                        Fork &amp; Push + Open PR
+                      </button>
+                    )}
+
                   {pushPermissionBlocked && hasContribEntry && sandboxTested && (
                     <button
                       type="button"
@@ -1466,17 +1611,29 @@ export const StudentWorkbench: React.FC<Props> = ({
               </div>
 
               {pushPermissionBlocked && (
-                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-950 space-y-1">
-                  <div className="font-bold">How to fix &quot;Resource not accessible by personal access token&quot;:</div>
-                  <ol className="list-decimal pl-4 space-y-0.5">
-                    <li>Open GitHub notifications/email and accept the Faculty Collaborator invitation for this repository.</li>
+                <div className="mt-3 space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-950">
+                  <div className="font-bold">
+                    {repoAccessDiag?.tokenType === 'fine-grained'
+                      ? 'Why your Fine-grained PAT is read-only even with all Read & Write permissions enabled:'
+                      : 'How to enable GitHub Push permissions:'}
+                  </div>
+                  {repoAccessDiag?.diagnosticMessage && (
+                    <p className="text-amber-900">{repoAccessDiag.diagnosticMessage}</p>
+                  )}
+                  <ol className="list-decimal space-y-0.5 pl-4">
                     <li>
-                      In GitHub <strong>Settings → Developer settings → Fine-grained tokens</strong>, select{' '}
-                      <strong>Only select repositories</strong> ({repoUrlInput.replace('https://github.com/', '')}) and set{' '}
-                      <strong>Contents: Read and write</strong> &amp; <strong>Pull requests: Read and write</strong> — or create a{' '}
-                      <strong>Classic PAT</strong> (<span className="font-mono">ghp_...</span>) with the <strong>repo</strong> scope checked.
+                      In GitHub, go to{' '}
+                      <strong>Settings → Developer settings → Personal access tokens → Tokens (classic)</strong> →{' '}
+                      <strong>Generate new token (classic)</strong> and check the top-level <strong>repo</strong> scope (generates <span className="font-mono">ghp_...</span>).
                     </li>
-                    <li>Click the repository button in the top-right header to paste your updated PAT (your code draft is auto-saved).</li>
+                    <li>
+                      Accept the Faculty Collaborator invitation for{' '}
+                      <span className="font-mono">{repoUrlInput.replace('https://github.com/', '')}</span> (or, with a Classic PAT, click{' '}
+                      <strong>Fork &amp; Push + Open PR</strong> above after Step 3).
+                    </li>
+                    <li>
+                      Click the repository button in the top-right header to paste your Classic PAT (your code draft is auto-saved).
+                    </li>
                   </ol>
                 </div>
               )}
