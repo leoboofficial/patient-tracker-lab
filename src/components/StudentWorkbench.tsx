@@ -372,6 +372,14 @@ export const StudentWorkbench: React.FC<Props> = ({
         setPushPermissionBlocked(lacksWrite);
         setActiveTab('assigned');
         setCloned(true);
+        const latestSettings = loadLabSettings();
+        if (latestSettings.appsScriptUrl.trim()) {
+          syncSubmissionsFromGoogleSheet(latestSettings.appsScriptUrl)
+            .then(setSubmissions)
+            .catch(() => {});
+        } else {
+          setSubmissions(loadSubmissions());
+        }
         setBanner(
           lacksWrite
             ? {
@@ -418,6 +426,14 @@ export const StudentWorkbench: React.FC<Props> = ({
         setRepoAccessDiag(null);
         setActiveTab('assigned');
         setCloned(true);
+        const latestSettings = loadLabSettings();
+        if (latestSettings.appsScriptUrl.trim()) {
+          syncSubmissionsFromGoogleSheet(latestSettings.appsScriptUrl)
+            .then(setSubmissions)
+            .catch(() => {});
+        } else {
+          setSubmissions(loadSubmissions());
+        }
         setBanner({
           type: 'info',
           text: `Cloned repository in Local Lab mode (${sourceBranch}). Connect a GitHub token anytime to push to github.com.`,
@@ -1113,52 +1129,6 @@ export const StudentWorkbench: React.FC<Props> = ({
             </div>
           </div>
 
-          {currentSubmission?.status === 'Evaluated' ? (
-            <div className="mt-4 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-emerald-950">
-                  Faculty Evaluation Complete · {currentSubmission.totalMarks} /{' '}
-                  {currentSubmission.maxMarks || getRubricMaxTotal(loadRubricCriteria())}
-                </span>
-                <span className="rounded bg-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
-                  PDF Ready
-                </span>
-              </div>
-              {currentSubmission.facultyRemarks && (
-                <p className="mt-1.5 text-emerald-900">
-                  <strong>Remarks:</strong> {currentSubmission.facultyRemarks}
-                </p>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowPdfReport(true)}
-                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
-              >
-                <FileText className="h-4 w-4" />
-                View &amp; Print Hard-Copy Lab Record PDF ({currentSubmission.totalMarks}/
-                {currentSubmission.maxMarks || getRubricMaxTotal(loadRubricCriteria())})
-              </button>
-            </div>
-          ) : (
-            <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-600">
-              <span>
-                Evaluation Status:{' '}
-                <strong className="text-slate-900">
-                  {currentSubmission ? currentSubmission.status : 'Not Yet Evaluated'}
-                </strong>
-              </span>
-              <button
-                type="button"
-                disabled={evalRefreshBusy}
-                onClick={handleRefreshEvaluationStatus}
-                className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-              >
-                <RefreshCw className={`h-3 w-3 ${evalRefreshBusy ? 'animate-spin' : ''}`} />
-                Check Status
-              </button>
-            </div>
-          )}
-
           {banner && (
             <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1313,7 +1283,7 @@ export const StudentWorkbench: React.FC<Props> = ({
               <BookOpen className="h-3.5 w-3.5" />
               Manual (PDF)
             </button>
-            {currentSubmission?.status === 'Evaluated' && (
+            {currentSubmission?.status === 'Evaluated' ? (
               <button
                 type="button"
                 onClick={() => setShowPdfReport(true)}
@@ -1323,13 +1293,29 @@ export const StudentWorkbench: React.FC<Props> = ({
                 Generate PDF Report ({currentSubmission.totalMarks}/
                 {currentSubmission.maxMarks || getRubricMaxTotal(loadRubricCriteria())})
               </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                aria-readonly="true"
+                title="Enabled automatically after faculty completes rubric evaluation"
+                className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-500"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                Generate PDF Report ({currentSubmission ? currentSubmission.status : 'Awaiting Evaluation'})
+              </button>
             )}
 
-            {currentSubmission && currentSubmission.status !== 'Evaluated' && (
-              <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
-                Status: {currentSubmission.status}
-              </span>
-            )}
+            <button
+              type="button"
+              disabled={evalRefreshBusy}
+              onClick={handleRefreshEvaluationStatus}
+              title="Refresh evaluation status from faculty / Google Sheet"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${evalRefreshBusy ? 'animate-spin' : ''}`} />
+              Check Status
+            </button>
 
             {!githubConfig && (
               <button
@@ -1388,6 +1374,33 @@ export const StudentWorkbench: React.FC<Props> = ({
                 <FormFieldGuidePanel rollNo={student.rollNo} compact />
               </div>
             )}
+          </div>
+        )}
+
+        {currentSubmission?.status === 'Evaluated' && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-950">
+            <div>
+              <span className="font-bold">
+                Faculty Evaluation Complete · {currentSubmission.totalMarks} /{' '}
+                {currentSubmission.maxMarks || getRubricMaxTotal(loadRubricCriteria())}
+              </span>
+              <span className="ml-2 rounded bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                PDF Ready
+              </span>
+              {currentSubmission.facultyRemarks && (
+                <span className="ml-2 text-emerald-900">
+                  <strong>Remarks:</strong> {currentSubmission.facultyRemarks}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPdfReport(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              View &amp; Print Lab Record PDF
+            </button>
           </div>
         )}
 

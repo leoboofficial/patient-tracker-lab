@@ -4,7 +4,7 @@
 3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
 4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj
 5 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >> endobj
-6 0 obj << /Length 5706 >> stream
+6 0 obj << /Length 5673 >> stream
 0.05 0.45 0.43 rg
 BT /F2 16 Tf 48 790 Td (PatientTracker MCA Lab - Student Lab Manual) Tj ET
 0.28 0.33 0.41 rg
@@ -59,9 +59,9 @@ BT /F1 9.5 Tf 62 412 Td (- Open #/student and enter your Official Email and Regi
 0.20 0.25 0.33 rg
 BT /F1 9.5 Tf 62 399 Td (  required\).) Tj ET
 0.20 0.25 0.33 rg
-BT /F1 9.5 Tf 62 386 Td (- If already evaluated by faculty, the green Faculty Evaluation Complete card appears) Tj ET
+BT /F1 9.5 Tf 62 386 Td (- If your account is not listed in the Google Sheet students tab or faculty roster,) Tj ET
 0.20 0.25 0.33 rg
-BT /F1 9.5 Tf 62 373 Td (  right on login with View & Print Hard-Copy Lab Record PDF and Check Status.) Tj ET
+BT /F1 9.5 Tf 62 373 Td (  contact your faculty.) Tj ET
 0.05 0.35 0.34 rg
 BT /F2 10.5 Tf 52 356 Td (Step 02 - Verify Read-Only Mapping & Connect PAT) Tj ET
 0.20 0.25 0.33 rg
@@ -99,28 +99,34 @@ BT /F1 9.5 Tf 62 128 Td (  code + CONTRIBUTORS.txt, forks if needed, opens/updat
 0.05 0.35 0.34 rg
 BT /F2 10.5 Tf 52 111 Td (Step 06 - Print Hard-Copy Lab Record PDF \(With Cover Front Page\)) Tj ET
 0.20 0.25 0.33 rg
-BT /F1 9.5 Tf 62 96 Td (- Once Marked Evaluated by faculty, click Generate PDF Report -> Print / Save as PDF.) Tj ET
+BT /F1 9.5 Tf 62 96 Td (- Inside the Exercise Editor workspace \(after connecting your PAT\), the Generate PDF) Tj ET
 0.20 0.25 0.33 rg
-BT /F1 9.5 Tf 62 83 Td (  Includes the official HITS BCB52005 Continuous Assessment-2 Cover Front Page, source) Tj ET
+BT /F1 9.5 Tf 62 83 Td (  Report button stays read-only/locked until faculty evaluation and becomes enabled) Tj ET
 0.20 0.25 0.33 rg
-BT /F1 9.5 Tf 62 70 Td (  code, live output, rubric breakdown, and signature block.) Tj ET
+BT /F1 9.5 Tf 62 70 Td (  once your faculty marks your submission Evaluated \(use Check Status to refresh\).) Tj ET
 endstream endobj
 7 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >> endobj
-8 0 obj << /Length 753 >> stream
+8 0 obj << /Length 1102 >> stream
+0.20 0.25 0.33 rg
+BT /F1 9.5 Tf 62 790 Td (- Click Generate PDF Report -> Print / Save as PDF. Includes the official HITS) Tj ET
+0.20 0.25 0.33 rg
+BT /F1 9.5 Tf 62 777 Td (  BCB52005 Continuous Assessment-2 Cover Front Page, source code, live output, rubric) Tj ET
+0.20 0.25 0.33 rg
+BT /F1 9.5 Tf 62 764 Td (  breakdown, and signature block.) Tj ET
 0.06 0.09 0.16 rg
-BT /F2 12 Tf 48 784 Td (Default Practical Rubric Reference \(50 Marks\)) Tj ET
+BT /F2 12 Tf 48 741 Td (Default Practical Rubric Reference \(50 Marks\)) Tj ET
 0.20 0.25 0.33 rg
-BT /F1 9.5 Tf 56 766 Td (1. Git Repository Initialization & .gitignore  --  Max 5 Marks) Tj ET
+BT /F1 9.5 Tf 56 723 Td (1. Git Repository Initialization & .gitignore  --  Max 5 Marks) Tj ET
 0.20 0.25 0.33 rg
-BT /F1 9.5 Tf 56 752 Td (2. Meaningful Conventional Commits \(feat/fix/style\)  --  Max 10 Marks) Tj ET
+BT /F1 9.5 Tf 56 709 Td (2. Meaningful Conventional Commits \(feat/fix/style\)  --  Max 10 Marks) Tj ET
 0.20 0.25 0.33 rg
-BT /F1 9.5 Tf 56 738 Td (3. Module Branching & Conflict Resolution  --  Max 10 Marks) Tj ET
+BT /F1 9.5 Tf 56 695 Td (3. Module Branching & Conflict Resolution  --  Max 10 Marks) Tj ET
 0.20 0.25 0.33 rg
-BT /F1 9.5 Tf 56 724 Td (4. Pull Request & Peer Code Review  --  Max 10 Marks) Tj ET
+BT /F1 9.5 Tf 56 681 Td (4. Pull Request & Peer Code Review  --  Max 10 Marks) Tj ET
 0.20 0.25 0.33 rg
-BT /F1 9.5 Tf 56 710 Td (5. GitHub Actions CI/CD Validation  --  Max 5 Marks) Tj ET
+BT /F1 9.5 Tf 56 667 Td (5. GitHub Actions CI/CD Validation  --  Max 5 Marks) Tj ET
 0.20 0.25 0.33 rg
-BT /F1 9.5 Tf 56 696 Td (6. Working HTML5/CSS3/JS Output & Viva  --  Max 10 Marks) Tj ET
+BT /F1 9.5 Tf 56 653 Td (6. Working HTML5/CSS3/JS Output & Viva  --  Max 10 Marks) Tj ET
 endstream endobj
 xref
 0 9
@@ -131,9 +137,9 @@ xref
 0000000191 00000 n 
 0000000266 00000 n 
 0000000402 00000 n 
-0000006160 00000 n 
-0000006296 00000 n 
+0000006127 00000 n 
+0000006263 00000 n 
 trailer << /Size 9 /Root 1 0 R >>
 startxref
-7100
+7417
 %%EOF

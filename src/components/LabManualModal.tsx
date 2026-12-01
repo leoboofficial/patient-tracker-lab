@@ -125,7 +125,7 @@ const STUDENT_SECTIONS = [
         title: 'Step 01 — Sign In to Student Lab Portal',
         items: [
           'Open the #/student portal link shared by your faculty and enter your Official Email (e.g., 26SP217XXXX@student.hindustanuniv.ac.in) and Registration Number (no PIN required).',
-          'If your faculty has already marked your submission Evaluated, the green Faculty Evaluation Complete card appears right on this screen with a View & Print Hard-Copy Lab Record PDF button (and Check Status button to refresh).',
+          'If your account is not listed in the Google Sheet students tab or faculty roster, contact your faculty.',
         ],
       },
       {
@@ -159,8 +159,8 @@ const STUDENT_SECTIONS = [
       {
         title: 'Step 06 — Print Hard-Copy Lab Record PDF (With Cover Front Page)',
         items: [
-          'Once your faculty marks your submission Evaluated, click Generate PDF Report (in the workspace header or directly after login) → Print / Save as PDF.',
-          'Your PDF includes the official Hindustan Institute of Technology & Science Front Page (BCB52005 Continuous Assessment-2), source code, live output verification, rubric marks breakdown, faculty remarks, and verification signature block.',
+          'Inside the Exercise Editor workspace (after connecting your PAT), the Generate PDF Report button stays read-only/locked until faculty evaluation and becomes enabled once your faculty marks your submission Evaluated (use Check Status to refresh).',
+          'Click Generate PDF Report → Print / Save as PDF. Your PDF includes the official Hindustan Institute of Technology & Science Front Page (BCB52005 Continuous Assessment-2), source code, live output verification, rubric marks breakdown, faculty remarks, and verification signature block.',
         ],
       },
     ],
