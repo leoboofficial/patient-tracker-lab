@@ -608,7 +608,7 @@ export const FacultyConsole: React.FC<Props> = ({
 
       if (githubConfig && githubConfig.token) {
         setProgressText('Checking & initializing repository default branch...');
-        const defaultBranch = await ensureRepoInitialized(githubConfig);
+        const defaultBranch = await ensureRepoInitialized(githubConfig, refFiles['README.md']);
         if (defaultBranch !== 'main') {
           setProgressText(`Creating main from ${defaultBranch}...`);
           await createBranchFrom(githubConfig, 'main', defaultBranch);

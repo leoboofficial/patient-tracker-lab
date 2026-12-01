@@ -130,15 +130,20 @@ async function ghFetch<T>(
 
   const method = (options.method || 'GET').toUpperCase();
   const url = `https://api.github.com${endpoint}`;
+  const fetchOptions: RequestInit = {
+    ...options,
+    headers,
+    ...(method === 'GET' && !options.cache ? { cache: 'no-store' as RequestCache } : {}),
+  };
 
   let res: Response;
   try {
-    res = await fetch(url, { ...options, headers });
+    res = await fetch(url, fetchOptions);
   } catch (err) {
     if (method === 'GET') {
       try {
         await new Promise((r) => setTimeout(r, 350));
-        res = await fetch(url, { ...options, headers });
+        res = await fetch(url, fetchOptions);
       } catch {
         throw new Error(
           'Network error reaching GitHub API (Failed to fetch). Check your internet connection or firewall, and ensure your PAT contains no stray characters.'
@@ -217,6 +222,7 @@ export async function verifyRepoAccess(cfg: GitHubConfig): Promise<RepoAccessDia
   if (cleanToken) {
     try {
       const userRes = await fetch('https://api.github.com/user', {
+        cache: 'no-store',
         headers: {
           Accept: 'application/vnd.github+json',
           Authorization: `Bearer ${cleanToken}`,
@@ -382,7 +388,10 @@ export async function listBranches(cfg: GitHubConfig): Promise<GitHubBranchInfo[
   }
 }
 
-export async function ensureRepoInitialized(cfg: GitHubConfig): Promise<string> {
+export async function ensureRepoInitialized(
+  cfg: GitHubConfig,
+  initialReadmeContent?: string
+): Promise<string> {
   let branches = await listBranches(cfg);
   if (branches.length > 0) {
     return (
@@ -403,7 +412,8 @@ export async function ensureRepoInitialized(cfg: GitHubConfig): Promise<string> 
       body: JSON.stringify({
         message: 'chore: initialize repository',
         content: toBase64Utf8(
-          '# PatientTracker-MCA\n\nHTML5, CSS3, JavaScript & JSON Lab Repository.\n'
+          initialReadmeContent ||
+            '# PatientTracker-MCA\n\nHTML5, CSS3, JavaScript & JSON Lab Repository.\n'
         ),
       }),
     }
@@ -522,6 +532,18 @@ export async function putFileContent(
     throw new GitConflictError(path, existing.content, existing.sha);
   }
 
+  if (
+    existing &&
+    existing.content === content &&
+    !options?.expectedSha &&
+    !options?.forceRemoteSha
+  ) {
+    return {
+      commitSha: '',
+      fileSha: existing.sha,
+    };
+  }
+
   const body: Record<string, string> = {
     message,
     content: toBase64Utf8(content),
@@ -580,7 +602,41 @@ export async function putFileContent(
           fileSha: retryRes.content?.sha || refreshed?.sha || '',
         };
       }
-      if (msg.includes('409') || msg.includes('does not match')) {
+      if (msg.includes('409') || msg.includes('does not match') || msg.includes('sha" wasn\'t supplied')) {
+        const matchedSha = err.message.match(/does not match\s+([0-9a-f]{40})/i)?.[1];
+        if (!options?.expectedSha && !options?.forceRemoteSha) {
+          await new Promise((r) => setTimeout(r, 400));
+          const latest = await getFileContent(cfg, path, branch).catch(() => null);
+          if (latest && latest.content === content) {
+            return {
+              commitSha: '',
+              fileSha: latest.sha,
+            };
+          }
+          const resolvedSha =
+            latest?.sha || (matchedSha && matchedSha !== shaToUse ? matchedSha : undefined);
+          if (resolvedSha) {
+            const retryBody: Record<string, string> = {
+              message,
+              content: toBase64Utf8(content),
+              branch,
+              sha: resolvedSha,
+            };
+            const retryRes = await ghFetch<{ commit: { sha: string }; content?: { sha?: string } }>(
+              cfg,
+              `/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${encodePathSegments(path)}`,
+              {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(retryBody),
+              }
+            );
+            return {
+              commitSha: retryRes.commit.sha,
+              fileSha: retryRes.content?.sha || resolvedSha,
+            };
+          }
+        }
         const latest = await getFileContent(cfg, path, branch);
         if (latest) {
           throw new GitConflictError(path, latest.content, latest.sha, err.message);
