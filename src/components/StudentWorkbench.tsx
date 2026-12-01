@@ -485,7 +485,9 @@ export const StudentWorkbench: React.FC<Props> = ({
           lacksWrite
             ? {
                 type: 'error',
-                text: `${repoMeta.diagnosticMessage} You can still code & test in Local Sandbox.`,
+                text: isRepoEmpty
+                  ? `${parsed.owner}/${parsed.repo} currently has 0 commits (empty repository) and your GitHub account (@${repoMeta.authenticatedUser || 'user'}) is in read-only mode. Ask faculty to initialize the repo or send/accept a Collaborator invite before pushing. You can still code, test in Local Sandbox, and save a backup to the Faculty Sheet.`
+                  : `${repoMeta.diagnosticMessage} You can still code & test in Local Sandbox.`,
               }
             : {
                 type: isRepoEmpty ? 'info' : 'success',
@@ -651,6 +653,7 @@ export const StudentWorkbench: React.FC<Props> = ({
     overrideTarget?: 'assigned' | 'contributors';
     overrideContent?: string;
     forceRemoteSha?: string;
+    forceDirectPush?: boolean;
   }) {
     if (!student) return;
     if (!options?.overrideTarget) {
@@ -678,15 +681,35 @@ export const StudentWorkbench: React.FC<Props> = ({
       return;
     }
 
+    const parsed = parseGitHubRepoUrl(repoUrlInput);
+    const token = studentTokenInput.trim() || githubConfig?.token || '';
+
     if (
       !options?.overrideTarget &&
-      pushPermissionBlocked &&
-      repoAccessDiag?.tokenType === 'classic' &&
-      repoAccessDiag?.hasRepoScope &&
-      repoAccessDiag?.authenticatedUser
+      !options?.forceDirectPush &&
+      parsed &&
+      token &&
+      pushPermissionBlocked
     ) {
-      await handleForkAndPushAndPr();
-      return;
+      setBusy(true);
+      setBanner(null);
+      try {
+        const upstreamCfg: GitHubConfig = { owner: parsed.owner, repo: parsed.repo, token };
+        const freshDiag = await verifyRepoAccess(upstreamCfg);
+        setRepoAccessDiag(freshDiag);
+        if (freshDiag.canPush) {
+          setPushPermissionBlocked(false);
+        } else if (
+          freshDiag.tokenType === 'classic' &&
+          freshDiag.hasRepoScope &&
+          freshDiag.authenticatedUser
+        ) {
+          await handleForkAndPushAndPr(freshDiag);
+          return;
+        }
+      } catch {
+        // Fall through to normal push path if re-verification fails
+      }
     }
 
     const activeFileContent =
@@ -702,8 +725,6 @@ export const StudentWorkbench: React.FC<Props> = ({
     setBanner(null);
 
     try {
-      const parsed = parseGitHubRepoUrl(repoUrlInput);
-      const token = studentTokenInput.trim() || githubConfig?.token || '';
       const prTitle = `${student.regNo}: ${student.exerciseTitle}`;
 
       if (parsed && token) {
@@ -923,7 +944,7 @@ export const StudentWorkbench: React.FC<Props> = ({
     }
   }
 
-  async function handleForkAndPushAndPr() {
+  async function handleForkAndPushAndPr(verifiedDiag?: RepoAccessDiagnostics) {
     if (!student) return;
     if (!contributorsText.toLowerCase().includes(student.regNo.toLowerCase())) {
       setBanner({
@@ -962,8 +983,14 @@ export const StudentWorkbench: React.FC<Props> = ({
     setBanner(null);
     try {
       const upstreamCfg: GitHubConfig = { owner: parsed.owner, repo: parsed.repo, token };
-      const diag = repoAccessDiag || (await verifyRepoAccess(upstreamCfg));
+      const diag = verifiedDiag || (await verifyRepoAccess(upstreamCfg));
       setRepoAccessDiag(diag);
+
+      if (diag.canPush) {
+        setPushPermissionBlocked(false);
+        await executePush({ forceDirectPush: true });
+        return;
+      }
 
       if (diag.tokenType === 'fine-grained') {
         throw new Error(
@@ -974,24 +1001,42 @@ export const StudentWorkbench: React.FC<Props> = ({
         throw new Error('Could not verify your GitHub username from the PAT.');
       }
 
+      const upstreamBranches = await listBranches(upstreamCfg);
+      if (upstreamBranches.length === 0) {
+        writeStudentDraft(student.regNo, student.filePath, {
+          code: assignedCode,
+          contributorsText,
+          commitSummary,
+          savedAt: new Date().toISOString(),
+        });
+        const sheetRes = await saveSubmissionRecord(assignedCode);
+        setPushPermissionBlocked(true);
+        setBanner({
+          type: 'error',
+          text: `Cannot fork or open a PR yet because ${upstreamCfg.owner}/${upstreamCfg.repo} has 0 commits (empty repository). Your code draft and submission backup have been saved${sheetRes.syncedToSheet ? ' (and synced to the Faculty Google Sheet)' : ''}. Ask your faculty to click "Initialize Starter Repo & 3 Branches" in the Faculty Console — or accept your GitHub Collaborator invite on ${upstreamCfg.owner}/${upstreamCfg.repo} and click Auto Git Push & Open PR again.`,
+        });
+        return;
+      }
+
       const forkCfg = await ensureFork(upstreamCfg, diag.authenticatedUser);
       await createBranchFrom(forkCfg, student.branchName, student.moduleBranch);
-      await putFileContent(
+      const filePushRes = await putFileContent(
         forkCfg,
         student.filePath,
         assignedCode,
         fullMsg,
         student.branchName
       );
-      await putFileContent(
+      setClonedFileSha(filePushRes.fileSha);
+      const contribPushRes = await putFileContent(
         forkCfg,
         'CONTRIBUTORS.txt',
         contributorsText,
         `${fullMsg} (update CONTRIBUTORS.txt)`,
         student.branchName
       );
+      setClonedContribSha(contribPushRes.fileSha);
 
-      const upstreamBranches = await listBranches(upstreamCfg);
       const targetBase = upstreamBranches.some((b) => b.name === student.moduleBranch)
         ? student.moduleBranch
         : diag.defaultBranch || 'main';

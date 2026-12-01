@@ -252,7 +252,7 @@ export async function verifyRepoAccess(cfg: GitHubConfig): Promise<RepoAccessDia
     } else if (tokenType === 'classic' && !hasRepoScope) {
       diagnosticMessage = `Connected to ${cfg.owner}/${cfg.repo} in read-only mode. Your Classic PAT (@${authenticatedUser || 'user'}) does not have the "repo" scope checked (detected scopes: ${oauthScopes.join(', ') || 'none'}). Regenerate a Tokens (classic) PAT with the top-level "repo" checkbox enabled.`;
     } else {
-      diagnosticMessage = `Connected to ${cfg.owner}/${cfg.repo} in read-only mode. Your Classic PAT (@${authenticatedUser || 'user'}) has "repo" scope, which means @${authenticatedUser || 'your GitHub account'} has not accepted a Collaborator invite on ${cfg.owner}/${cfg.repo} yet. Accept the Collaborator invite on GitHub, OR click "Fork & Push to My GitHub" in Step 4 to submit via a cross-repository Pull Request.`;
+      diagnosticMessage = `Connected to ${cfg.owner}/${cfg.repo} in read-only mode. Your Classic PAT (@${authenticatedUser || 'user'}) has "repo" scope, which means @${authenticatedUser || 'your GitHub account'} has not accepted a Collaborator invite on ${cfg.owner}/${cfg.repo} yet. Accept the Collaborator invite on GitHub, OR click "Auto Git Push & Open PR" in Step 4 to submit via a fork & Pull Request.`;
     }
   }
 
@@ -278,18 +278,35 @@ export async function ensureFork(
   if (!forkOwner) {
     throw new Error('Could not determine your GitHub username from your PAT.');
   }
-  const forked = await ghFetch<{
+  let forked: {
     name?: string;
     owner?: { login?: string };
-  }>(
-    upstreamCfg,
-    `/repos/${encodeURIComponent(upstreamCfg.owner)}/${encodeURIComponent(upstreamCfg.repo)}/forks`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ default_branch_only: false }),
+  };
+  try {
+    forked = await ghFetch<{
+      name?: string;
+      owner?: { login?: string };
+    }>(
+      upstreamCfg,
+      `/repos/${encodeURIComponent(upstreamCfg.owner)}/${encodeURIComponent(upstreamCfg.repo)}/forks`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ default_branch_only: false }),
+      }
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    if (
+      msg.includes('contains no git content') ||
+      msg.includes('empty repositories cannot be forked')
+    ) {
+      throw new Error(
+        `${upstreamCfg.owner}/${upstreamCfg.repo} has no commits yet (empty repository), so GitHub cannot fork it. Ask your faculty to click "Initialize Starter Repo & 3 Branches" in the Faculty Console, or accept your Collaborator invite on ${upstreamCfg.owner}/${upstreamCfg.repo} so your push can initialize it directly.`
+      );
     }
-  );
+    throw err;
+  }
   const forkCfg: GitHubConfig = {
     owner: forked.owner?.login || forkOwner,
     repo: forked.name || upstreamCfg.repo,
