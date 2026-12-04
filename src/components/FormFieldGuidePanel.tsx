@@ -1,5 +1,7 @@
 import React from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
   FileCode2,
   FileSpreadsheet,
   Plus,
@@ -15,17 +17,23 @@ import {
 
 interface Props {
   rollNo: number;
+  filePath?: string;
+  exerciseSummary?: string;
   exerciseTitle?: string;
   compact?: boolean;
   customGuides?: ExerciseFormGuide[];
   editable?: boolean;
   onChangeGuides?: (guides: ExerciseFormGuide[]) => void;
-  onExportToSheet?: () => void;
+  onExportToSheet?: (guides: ExerciseFormGuide[]) => void;
   exportBusy?: boolean;
+  syncStatus?: { type: 'success' | 'error'; text: string; needsScriptUpdate?: boolean } | null;
+  onOpenScriptSetup?: () => void;
 }
 
 export const FormFieldGuidePanel: React.FC<Props> = ({
   rollNo,
+  filePath,
+  exerciseSummary,
   exerciseTitle,
   compact = false,
   customGuides,
@@ -33,8 +41,14 @@ export const FormFieldGuidePanel: React.FC<Props> = ({
   onChangeGuides,
   onExportToSheet,
   exportBusy = false,
+  syncStatus = null,
+  onOpenScriptSetup,
 }) => {
-  const defaultGuides: ExerciseFormGuide[] = getFormGuidesForRoll(rollNo);
+  const defaultGuides: ExerciseFormGuide[] = getFormGuidesForRoll(
+    rollNo,
+    filePath,
+    exerciseSummary
+  );
   const guides: ExerciseFormGuide[] =
     customGuides && customGuides.length > 0 ? customGuides : defaultGuides;
 
@@ -166,17 +180,45 @@ export const FormFieldGuidePanel: React.FC<Props> = ({
                 <button
                   type="button"
                   disabled={exportBusy}
-                  onClick={onExportToSheet}
+                  onClick={() => onExportToSheet(guides)}
                   className="inline-flex items-center gap-1 rounded bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
                 >
                   <FileSpreadsheet className="h-3 w-3" />
-                  {exportBusy ? 'Exporting...' : 'Sync Specs to Sheet'}
+                  {exportBusy ? 'Syncing...' : 'Sync Specs to Sheet'}
                 </button>
               )}
             </>
           )}
         </div>
       </div>
+
+      {syncStatus && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[11px] font-medium ${
+            syncStatus.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-red-200 bg-red-50 text-red-700'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {syncStatus.type === 'success' ? (
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>{syncStatus.text}</span>
+          </div>
+          {syncStatus.needsScriptUpdate && onOpenScriptSetup && (
+            <button
+              type="button"
+              onClick={onOpenScriptSetup}
+              className="rounded border border-red-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-red-800 hover:bg-red-100"
+            >
+              Open Tab 1 (Updated code.js)
+            </button>
+          )}
+        </div>
+      )}
 
       <p className="text-[11px] text-slate-600">
         Use these exact <span className="font-mono font-semibold text-slate-800">JSON Key / id</span> names and HTML controls with <span className="font-mono">getData()</span> / <span className="font-mono">saveData()</span> in <span className="font-mono">shared/storage.js</span> so your page integrates seamlessly with the rest of the team.

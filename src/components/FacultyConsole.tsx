@@ -76,6 +76,7 @@ import {
   loadRubricCriteria,
   loadStudentRoster,
   loadSubmissions,
+  normalizeStudentRecord,
   parseGitHubRepoUrl,
   recordSubmissionToSheetAndLocal,
   resolveStudentBranchName,
@@ -158,7 +159,9 @@ export const FacultyConsole: React.FC<Props> = ({
   const [copiedScript, setCopiedScript] = useState(false);
 
   // Roster & Mapping State
-  const [roster, setRoster] = useState<StudentRecord[]>(() => loadStudentRoster());
+  const [roster, setRoster] = useState<StudentRecord[]>(() =>
+    loadStudentRoster().map(normalizeStudentRecord)
+  );
   const [newStudentEmail, setNewStudentEmail] = useState('');
   const [newStudentRegNo, setNewStudentRegNo] = useState('');
   const [newStudentName, setNewStudentName] = useState('');
@@ -177,6 +180,11 @@ export const FacultyConsole: React.FC<Props> = ({
   const [expandedFieldsRegNo, setExpandedFieldsRegNo] = useState<string | null>(null);
   const [editingExerciseRegNo, setEditingExerciseRegNo] = useState<string | null>(null);
   const [rosterExportBusy, setRosterExportBusy] = useState(false);
+  const [specSyncStatus, setSpecSyncStatus] = useState<{
+    type: 'success' | 'error';
+    text: string;
+    needsScriptUpdate?: boolean;
+  } | null>(null);
 
   // Submissions & Rubric Evaluation
   const [submissions, setSubmissions] = useState<SubmissionRecord[]>(() => loadSubmissions());
@@ -1097,27 +1105,52 @@ export const FacultyConsole: React.FC<Props> = ({
   }
 
   async function handleExportRosterToSheet(targetRoster?: StudentRecord[]) {
-    const activeRoster = targetRoster || roster;
+    const activeRoster = (targetRoster || roster).map(normalizeStudentRecord);
     const scriptUrl = (ENV_APPS_SCRIPT_URL || appsScriptInput || loadLabSettings().appsScriptUrl).trim();
     if (!scriptUrl) {
-      setStatusMsg({
-        type: 'error',
-        text: 'Configure your Google Apps Script Web App URL (or VITE_APPS_SCRIPT_URL secret) first to export exercises & field specs to Google Sheets.',
-      });
+      const msg =
+        'Configure your Google Apps Script Web App URL (or VITE_APPS_SCRIPT_URL secret) first to export exercises & field specs to Google Sheets.';
+      setStatusMsg({ type: 'error', text: msg });
+      setSpecSyncStatus({ type: 'error', text: msg });
       return;
     }
     setRosterExportBusy(true);
+    setSpecSyncStatus(null);
     try {
       const res = await exportRosterToGoogleSheet(activeRoster, scriptUrl);
-      setStatusMsg({
-        type: res.syncedToSheet ? 'success' : 'error',
-        text: res.syncedToSheet
-          ? `Exported ${res.count} student(s), mapped exercises, custom starter templates, and Form Field Specs to the Google Sheet (students tab). Ensure your Apps Script code.js is updated to the latest version.`
-          : 'Unable to export exercises to Google Sheet. Check your Apps Script URL and network connection.',
-      });
+      setRoster(activeRoster);
+      if (res.syncedToSheet) {
+        const okText = `Synced ${res.count} student(s), mapped exercises, and Form Field Specs to the Google Sheet (students tab).`;
+        setStatusMsg({ type: 'success', text: okText });
+        setSpecSyncStatus({ type: 'success', text: okText });
+      } else {
+        const errText =
+          res.message ||
+          'Unable to export exercises to Google Sheet. Check your Apps Script URL and redeploy the latest code.js.';
+        setStatusMsg({ type: 'error', text: errText });
+        setSpecSyncStatus({
+          type: 'error',
+          text: errText,
+          needsScriptUpdate: res.reason === 'needs_script_update',
+        });
+      }
     } finally {
       setRosterExportBusy(false);
     }
+  }
+
+  async function handleExportStudentFieldSpecs(
+    regNo: string,
+    activeGuides: ExerciseFormGuide[]
+  ) {
+    const updatedRoster = roster.map((s) =>
+      s.regNo.toUpperCase() === regNo.toUpperCase()
+        ? normalizeStudentRecord({ ...s, fieldSpecs: activeGuides })
+        : normalizeStudentRecord(s)
+    );
+    setRoster(updatedRoster);
+    saveStudentRoster(updatedRoster);
+    await handleExportRosterToSheet(updatedRoster);
   }
 
   function removeStudent(regNo: string) {
@@ -2414,13 +2447,11 @@ export const FacultyConsole: React.FC<Props> = ({
                 {roster.map((s) => {
                   const isFieldsOpen = expandedFieldsRegNo === s.regNo;
                   const isEditOpen = editingExerciseRegNo === s.regNo;
-                  const matchedTask = TASKS_54.find(
-                    (t) =>
-                      t.rollNo === s.rollNo &&
-                      t.filePath === s.filePath &&
-                      !s.customSummary &&
-                      !s.customStarterCode
-                  );
+                  const matchedTask =
+                    !s.customSummary && !s.customStarterCode
+                      ? TASKS_54.find((t) => t.rollNo === s.rollNo && t.filePath === s.filePath) ||
+                        TASKS_54.find((t) => t.filePath === s.filePath)
+                      : undefined;
                   return (
                     <React.Fragment key={s.regNo}>
                       <tr className="hover:bg-slate-50/70">
@@ -2433,7 +2464,7 @@ export const FacultyConsole: React.FC<Props> = ({
                         <td className="px-4 py-3">
                           <div className="space-y-1">
                             <select
-                              value={matchedTask ? s.rollNo : 'custom'}
+                              value={matchedTask ? matchedTask.rollNo : 'custom'}
                               onChange={(e) => {
                                 if (e.target.value === 'custom') {
                                   setEditingExerciseRegNo(s.regNo);
@@ -2479,9 +2510,10 @@ export const FacultyConsole: React.FC<Props> = ({
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
-                                setExpandedFieldsRegNo((prev) => (prev === s.regNo ? null : s.regNo))
-                              }
+                              onClick={() => {
+                                setSpecSyncStatus(null);
+                                setExpandedFieldsRegNo((prev) => (prev === s.regNo ? null : s.regNo));
+                              }}
                               className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-semibold ${
                                 isFieldsOpen
                                   ? 'border-teal-700 bg-teal-700 text-white'
@@ -2688,13 +2720,22 @@ export const FacultyConsole: React.FC<Props> = ({
                         <tr className="bg-slate-50/80">
                           <td colSpan={6} className="px-4 py-4 space-y-3">
                             <FormFieldGuidePanel
-                              rollNo={s.rollNo}
+                              rollNo={matchedTask ? matchedTask.rollNo : s.rollNo}
+                              filePath={s.filePath}
+                              exerciseSummary={s.exerciseTitle}
                               exerciseTitle={`${s.name} (${s.regNo}) · ${s.filePath}`}
                               customGuides={s.fieldSpecs}
                               editable
-                              onChangeGuides={(next) => updateStudentFieldSpecs(s.regNo, next)}
-                              onExportToSheet={() => handleExportRosterToSheet()}
+                              onChangeGuides={(next) => {
+                                setSpecSyncStatus(null);
+                                updateStudentFieldSpecs(s.regNo, next);
+                              }}
+                              onExportToSheet={(guides) =>
+                                handleExportStudentFieldSpecs(s.regNo, guides)
+                              }
                               exportBusy={rosterExportBusy}
+                              syncStatus={specSyncStatus}
+                              onOpenScriptSetup={() => setActiveTab('setup')}
                             />
                             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2">
                               <span className="text-[11px] text-slate-500">

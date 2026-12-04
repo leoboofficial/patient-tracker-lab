@@ -1,3 +1,5 @@
+import { TASKS_54 } from '@/src/data/tasks54';
+
 export interface FormFieldSpec {
   fieldLabel: string;
   jsonKeyOrId: string;
@@ -461,7 +463,31 @@ const ROLL_TO_SECTION_IDS: Record<number, string[]> = {
   54: ['cssAndHelpers', 'form5'],
 };
 
-export function getFormGuidesForRoll(rollNo: number): ExerciseFormGuide[] {
-  const ids = ROLL_TO_SECTION_IDS[rollNo] || ['form1A'];
+export function getFormGuidesForRoll(
+  rollNo: number,
+  filePath?: string,
+  exerciseTitle?: string
+): ExerciseFormGuide[] {
+  const exMatch = exerciseTitle?.match(/\bEx\s+(\d+)\s*:/i);
+  const titleRoll = exMatch ? Number(exMatch[1]) : NaN;
+  const cleanFile = (filePath || '').trim().toLowerCase();
+  const fileMatches = cleanFile
+    ? TASKS_54.filter((t) => t.filePath.toLowerCase() === cleanFile)
+    : [];
+
+  let resolvedRoll = rollNo;
+  if (fileMatches.length > 0) {
+    if (fileMatches.some((t) => t.rollNo === rollNo)) {
+      resolvedRoll = rollNo;
+    } else if (!isNaN(titleRoll) && fileMatches.some((t) => t.rollNo === titleRoll)) {
+      resolvedRoll = titleRoll;
+    } else {
+      resolvedRoll = fileMatches[0].rollNo;
+    }
+  } else if (!isNaN(titleRoll) && ROLL_TO_SECTION_IDS[titleRoll]) {
+    resolvedRoll = titleRoll;
+  }
+
+  const ids = ROLL_TO_SECTION_IDS[resolvedRoll] || ['form1A'];
   return ids.map((id) => FORM_GUIDE_SECTIONS[id]).filter(Boolean);
 }

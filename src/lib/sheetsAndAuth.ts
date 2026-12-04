@@ -535,6 +535,51 @@ function serializeSummaryHint(stu: StudentRecord): string {
   });
 }
 
+export function resolveStudentRollNo(
+  rawRoll: unknown,
+  filePath: string,
+  exerciseTitle: string,
+  fallbackRoll: number
+): number {
+  const numRoll = Number(rawRoll);
+  const validRawRoll = !isNaN(numRoll) && numRoll >= 1 ? numRoll : NaN;
+  const exMatch = String(exerciseTitle || '').match(/\bEx\s+(\d+)\s*:/i);
+  const titleRoll = exMatch ? Number(exMatch[1]) : NaN;
+  const cleanFile = String(filePath || '').trim().toLowerCase();
+  const fileMatches = cleanFile
+    ? TASKS_54.filter((t) => t.filePath.toLowerCase() === cleanFile)
+    : [];
+
+  if (fileMatches.length > 0) {
+    if (!isNaN(validRawRoll) && fileMatches.some((t) => t.rollNo === validRawRoll)) {
+      return validRawRoll;
+    }
+    if (!isNaN(titleRoll) && fileMatches.some((t) => t.rollNo === titleRoll)) {
+      return titleRoll;
+    }
+    return fileMatches[0].rollNo;
+  }
+
+  if (!isNaN(titleRoll) && TASKS_54.some((t) => t.rollNo === titleRoll)) {
+    return titleRoll;
+  }
+  if (!isNaN(validRawRoll)) {
+    return validRawRoll;
+  }
+  return fallbackRoll;
+}
+
+export function normalizeStudentRecord(stu: StudentRecord): StudentRecord {
+  const fixedRoll = resolveStudentRollNo(
+    stu.rollNo,
+    stu.filePath,
+    stu.exerciseTitle,
+    stu.rollNo || 1
+  );
+  if (fixedRoll === stu.rollNo) return stu;
+  return { ...stu, rollNo: fixedRoll };
+}
+
 export async function verifyStudentWithSheetOrLocal(
   email: string,
   regNo: string,
@@ -577,16 +622,21 @@ export async function verifyStudentWithSheetOrLocal(
             s.email.toLowerCase() === cleanEmail ||
             s.regNo.toUpperCase() === cleanReg
         );
-        const sheetRoll = Number(data.student.RollNo);
+        const sheetExerciseTitle = String(data.student.ExerciseTitle || '').trim();
+        const sheetFilePath = String(data.student.FilePath || '').trim();
+        const resolvedRoll = resolveStudentRollNo(
+          data.student.RollNo,
+          sheetFilePath || mapped?.filePath || '',
+          sheetExerciseTitle || mapped?.exerciseTitle || '',
+          mapped?.rollNo || 1
+        );
         const fallbackTask =
-          (!isNaN(sheetRoll) && sheetRoll >= 1
-            ? TASKS_54[(sheetRoll - 1) % TASKS_54.length]
-            : undefined) || TASKS_54[0];
+          TASKS_54.find((t) => t.rollNo === resolvedRoll) ||
+          TASKS_54[(resolvedRoll - 1) % TASKS_54.length] ||
+          TASKS_54[0];
         const resolvedDepartment =
           data.student.Department || mapped?.department || 'MCA';
         const settings = loadLabSettings();
-        const sheetExerciseTitle = String(data.student.ExerciseTitle || '').trim();
-        const sheetFilePath = String(data.student.FilePath || '').trim();
         const sheetModuleBranch = String(data.student.ModuleBranch || '').trim();
         const sheetBranchName = String(data.student.BranchName || '').trim();
         const sheetStarterCode = String(data.student.StarterCode || '');
@@ -599,10 +649,7 @@ export async function verifyStudentWithSheetOrLocal(
           regNo: data.student.RegNo || cleanReg,
           name: data.student.Name || mapped?.name || 'Student',
           department: resolvedDepartment,
-          rollNo:
-            (!isNaN(sheetRoll) && sheetRoll >= 1 ? sheetRoll : undefined) ||
-            mapped?.rollNo ||
-            fallbackTask.rollNo,
+          rollNo: resolvedRoll,
           exerciseTitle:
             sheetExerciseTitle ||
             mapped?.exerciseTitle ||
@@ -710,16 +757,20 @@ export async function syncRosterFromGoogleSheet(
         (regNo && s.regNo.toUpperCase() === regNo)
     );
 
-    const parsedRoll = Number(row.RollNo || row.rowIndex || idx + 1);
-    const targetRoll =
-      (!isNaN(parsedRoll) && parsedRoll >= 1 ? parsedRoll : undefined) ||
-      prev?.rollNo ||
-      idx + 1;
-    const task = TASKS_54[(targetRoll - 1) % TASKS_54.length] || TASKS_54[idx % TASKS_54.length];
-    const department = String(row.Department || prev?.department || 'MCA').trim();
-
     const sheetTitle = String(row.ExerciseTitle || '').trim();
     const sheetFile = String(row.FilePath || '').trim();
+    const targetRoll = resolveStudentRollNo(
+      row.RollNo || row.rowIndex,
+      sheetFile || prev?.filePath || '',
+      sheetTitle || prev?.exerciseTitle || '',
+      prev?.rollNo || idx + 1
+    );
+    const task =
+      TASKS_54.find((t) => t.rollNo === targetRoll) ||
+      TASKS_54[(targetRoll - 1) % TASKS_54.length] ||
+      TASKS_54[idx % TASKS_54.length];
+    const department = String(row.Department || prev?.department || 'MCA').trim();
+
     const sheetModBranch = String(row.ModuleBranch || '').trim();
     const sheetBranch = String(row.BranchName || '').trim();
     const sheetStarter = String(row.StarterCode || '');
@@ -765,42 +816,145 @@ export async function syncRosterFromGoogleSheet(
   };
 }
 
+export interface ExportRosterResult {
+  syncedToSheet: boolean;
+  count: number;
+  reason?: 'no_url' | 'network_error' | 'needs_script_update' | 'script_error';
+  message?: string;
+}
+
 export async function exportRosterToGoogleSheet(
   roster: StudentRecord[],
   appsScriptUrl: string
-): Promise<{ syncedToSheet: boolean; count: number; reason?: 'no_url' | 'network_error' }> {
-  saveStudentRoster(roster);
+): Promise<ExportRosterResult> {
+  const normalized = roster.map(normalizeStudentRecord);
+  saveStudentRoster(normalized);
   const cleanUrl = appsScriptUrl.trim();
   if (!cleanUrl) {
-    return { syncedToSheet: false, count: roster.length, reason: 'no_url' };
+    return {
+      syncedToSheet: false,
+      count: normalized.length,
+      reason: 'no_url',
+      message:
+        'Configure your Google Apps Script Web App URL (or VITE_APPS_SCRIPT_URL secret) first to export exercises & field specs to Google Sheets.',
+    };
   }
+
+  const payloadRows = normalized.map((s) => ({
+    Email: s.email,
+    RegNo: s.regNo,
+    Name: s.name,
+    Department: s.department,
+    RollNo: s.rollNo,
+    ExerciseTitle: s.exerciseTitle,
+    FilePath: s.filePath,
+    ModuleBranch: s.moduleBranch,
+    BranchName: s.branchName,
+    StarterCode: s.customStarterCode || '',
+    SummaryHint: serializeSummaryHint(s),
+    FieldSpecsJson: s.fieldSpecs && s.fieldSpecs.length > 0 ? JSON.stringify(s.fieldSpecs) : '',
+  }));
+
+  const bodyStr = JSON.stringify({
+    action: 'saveStudents',
+    students: payloadRows,
+  });
+
   try {
-    const payloadRows = roster.map((s) => ({
-      Email: s.email,
-      RegNo: s.regNo,
-      Name: s.name,
-      Department: s.department,
-      RollNo: s.rollNo,
-      ExerciseTitle: s.exerciseTitle,
-      FilePath: s.filePath,
-      ModuleBranch: s.moduleBranch,
-      BranchName: s.branchName,
-      StarterCode: s.customStarterCode || '',
-      SummaryHint: serializeSummaryHint(s),
-      FieldSpecsJson: s.fieldSpecs && s.fieldSpecs.length > 0 ? JSON.stringify(s.fieldSpecs) : '',
-    }));
-    await fetch(cleanUrl, {
+    const res = await fetch(cleanUrl, {
       method: 'POST',
-      mode: 'no-cors',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'saveStudents',
-        students: payloadRows,
-      }),
+      body: bodyStr,
     });
-    return { syncedToSheet: true, count: roster.length };
+    if (!res.ok) {
+      return {
+        syncedToSheet: false,
+        count: normalized.length,
+        reason: 'network_error',
+        message: `Google Apps Script returned HTTP ${res.status}. Verify the Web App is deployed with access set to "Anyone".`,
+      };
+    }
+    const text = await res.text();
+    let json: { ok?: boolean; action?: string; savedCount?: number; error?: string } | null = null;
+    try {
+      json = JSON.parse(text) as {
+        ok?: boolean;
+        action?: string;
+        savedCount?: number;
+        error?: string;
+      };
+    } catch {
+      return {
+        syncedToSheet: false,
+        count: normalized.length,
+        reason: 'script_error',
+        message:
+          'Google Apps Script returned an HTML/error page instead of JSON. Re-check your code.js deployment and permissions ("Execute as: Me", "Who has access: Anyone").',
+      };
+    }
+    if (json && json.ok === false) {
+      return {
+        syncedToSheet: false,
+        count: normalized.length,
+        reason: 'script_error',
+        message: json.error || 'Google Apps Script reported an error while saving students.',
+      };
+    }
+    if (!json || json.action !== 'saveStudents') {
+      return {
+        syncedToSheet: false,
+        count: normalized.length,
+        reason: 'needs_script_update',
+        message:
+          'Your deployed Google Apps Script web app is still running an older version without the "saveStudents" handler. Copy the updated code.js from Tab 1 and click Deploy → Manage deployments → Edit → New version in Google Apps Script.',
+      };
+    }
+    return {
+      syncedToSheet: true,
+      count: typeof json.savedCount === 'number' ? json.savedCount : normalized.length,
+    };
   } catch {
-    return { syncedToSheet: false, count: roster.length, reason: 'network_error' };
+    // Fallback to no-cors POST followed by read-back verification via GET listStudents
+    try {
+      await fetch(cleanUrl, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: bodyStr,
+      });
+      await new Promise((r) => setTimeout(r, 700));
+      const sep = cleanUrl.includes('?') ? '&' : '?';
+      const verifyRes = await fetch(`${cleanUrl}${sep}action=listStudents&_ts=${Date.now()}`);
+      if (verifyRes.ok) {
+        const verifyData = (await verifyRes.json()) as {
+          scriptVersion?: string;
+          students?: Array<{ RegNo?: string; FieldSpecsJson?: string; ExerciseTitle?: string }>;
+        };
+        if (verifyData.scriptVersion) {
+          return { syncedToSheet: true, count: normalized.length };
+        }
+        return {
+          syncedToSheet: false,
+          count: normalized.length,
+          reason: 'needs_script_update',
+          message:
+            'Your deployed Google Apps Script web app is still running an older version. Copy the updated code.js from Tab 1 and click Deploy → Manage deployments → Edit → New version in Google Apps Script.',
+        };
+      }
+      return {
+        syncedToSheet: false,
+        count: normalized.length,
+        reason: 'network_error',
+        message: 'Unable to verify Google Sheet update. Check your Apps Script Web App URL.',
+      };
+    } catch {
+      return {
+        syncedToSheet: false,
+        count: normalized.length,
+        reason: 'network_error',
+        message: 'Network error while exporting to Google Sheet. Check your Apps Script URL.',
+      };
+    }
   }
 }
 
@@ -1684,7 +1838,7 @@ function doGet(e) {
         FieldSpecsJson: String(rows[i][11] || "")
       });
     }
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, students: students }))
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, scriptVersion: "2026-12-04-v2", students: students }))
       .setMimeType(ContentService.MimeType.JSON);
   }
   if (action === "listSubmissions") {
@@ -1844,8 +1998,9 @@ function doPost(e) {
   } else if (data.action === "saveStudents") {
     var stuSheet = getOrCreateStudentsSheet_(ss);
     var lastStuRow = stuSheet.getLastRow();
+    var clearCols = Math.max(12, stuSheet.getLastColumn() || 12);
     if (lastStuRow > 1) {
-      stuSheet.getRange(2, 1, lastStuRow - 1, 12).clearContent();
+      stuSheet.getRange(2, 1, lastStuRow - 1, clearCols).clearContent();
     }
     stuSheet.getRange(1, 1, 1, 12).setValues([[
       "Email", "RegNo", "Name", "Department", "RollNo",
@@ -1863,21 +2018,29 @@ function doPost(e) {
         String(st.Name || "").trim(),
         String(st.Department || "MCA").trim(),
         st.RollNo !== undefined ? Number(st.RollNo) : (s + 1),
-        String(st.ExerciseTitle || ""),
-        String(st.FilePath || ""),
-        String(st.ModuleBranch || ""),
-        String(st.BranchName || ""),
-        String(st.StarterCode || ""),
-        String(st.SummaryHint || ""),
-        String(st.FieldSpecsJson || "")
+        String(st.ExerciseTitle || "").slice(0, 49000),
+        String(st.FilePath || "").slice(0, 49000),
+        String(st.ModuleBranch || "").slice(0, 49000),
+        String(st.BranchName || "").slice(0, 49000),
+        String(st.StarterCode || "").slice(0, 49000),
+        String(st.SummaryHint || "").slice(0, 49000),
+        String(st.FieldSpecsJson || "").slice(0, 49000)
       ]);
     }
     if (stuRows.length > 0) {
+      stuSheet.getRange(2, 1, stuRows.length, 3).setNumberFormat("@");
+      stuSheet.getRange(2, 6, stuRows.length, 7).setNumberFormat("@");
       stuSheet.getRange(2, 1, stuRows.length, 12).setValues(stuRows);
     }
+    return ContentService.createTextOutput(JSON.stringify({
+      ok: true,
+      action: "saveStudents",
+      savedCount: stuRows.length,
+      scriptVersion: "2026-12-04-v2"
+    })).setMimeType(ContentService.MimeType.JSON);
   } else if (data.action === "sendOtp") {
     MailApp.sendEmail(data.email, "PatientTracker Faculty Password Reset OTP", "Your OTP code is: " + data.otp);
   }
-  return ContentService.createTextOutput(JSON.stringify({ ok: true }))
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, action: data.action || "" }))
     .setMimeType(ContentService.MimeType.JSON);
 }`;

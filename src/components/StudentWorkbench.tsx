@@ -1677,6 +1677,8 @@ export const StudentWorkbench: React.FC<Props> = ({
           <section className="rounded-xl border border-slate-200 bg-white p-6 lg:col-span-7">
             <FormFieldGuidePanel
               rollNo={student.rollNo}
+              filePath={student.filePath}
+              exerciseSummary={student.exerciseTitle}
               exerciseTitle={`${student.name} (${student.regNo}) · ${student.filePath}`}
               customGuides={student.fieldSpecs}
             />
@@ -1842,6 +1844,8 @@ export const StudentWorkbench: React.FC<Props> = ({
                 <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                   <FormFieldGuidePanel
                     rollNo={student.rollNo}
+                    filePath={student.filePath}
+                    exerciseSummary={student.exerciseTitle}
                     exerciseTitle={`${student.name} (${student.regNo}) · ${student.filePath}`}
                     customGuides={student.fieldSpecs}
                     compact
