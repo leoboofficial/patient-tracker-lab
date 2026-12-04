@@ -89,6 +89,23 @@ export interface PortalWindowStatus {
   message: string;
 }
 
+export interface PortalSheetConfig {
+  repoUrl: string;
+  programRepos: Record<string, string>;
+  prefixBranchWithProgram: boolean;
+  portalOpenAt: string;
+  portalCloseAt: string;
+}
+
+export const DEFAULT_PLACEHOLDER_REPO_URL = 'https://github.com/faculty/PatientTracker-MCA';
+
+export const ENV_APPS_SCRIPT_URL: string = (
+  (typeof import.meta !== 'undefined' &&
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      ?.VITE_APPS_SCRIPT_URL) ||
+  ''
+).trim();
+
 const FACULTY_AUTH_KEY = 'pt_mca_faculty_auth_v1';
 const LAB_SETTINGS_KEY = 'pt_mca_lab_settings_v1';
 const STUDENTS_ROSTER_KEY = 'pt_mca_students_roster_v1';
@@ -184,18 +201,31 @@ export async function updateFacultyEmail(officialEmail: string): Promise<void> {
 export function loadLabSettings(): LabSettings {
   try {
     const raw = localStorage.getItem(LAB_SETTINGS_KEY);
-    if (raw) return JSON.parse(raw) as LabSettings;
+    if (raw) {
+      const parsed = JSON.parse(raw) as LabSettings;
+      return {
+        ...parsed,
+        repoUrl: parsed.repoUrl || DEFAULT_PLACEHOLDER_REPO_URL,
+        appsScriptUrl: (parsed.appsScriptUrl || '').trim() || ENV_APPS_SCRIPT_URL,
+      };
+    }
   } catch {
     // ignore
   }
   return {
-    repoUrl: 'https://github.com/faculty/PatientTracker-MCA',
-    appsScriptUrl: '',
+    repoUrl: DEFAULT_PLACEHOLDER_REPO_URL,
+    appsScriptUrl: ENV_APPS_SCRIPT_URL,
   };
 }
 
 export function saveLabSettings(settings: LabSettings): void {
-  localStorage.setItem(LAB_SETTINGS_KEY, JSON.stringify(settings));
+  localStorage.setItem(
+    LAB_SETTINGS_KEY,
+    JSON.stringify({
+      ...settings,
+      appsScriptUrl: (settings.appsScriptUrl || '').trim() || ENV_APPS_SCRIPT_URL,
+    })
+  );
 }
 
 export function formatScheduleDateTime(iso?: string): string {
@@ -779,48 +809,117 @@ export async function saveRubricToSheetAndLocal(
   }
 }
 
-export async function syncPortalScheduleFromGoogleSheet(
+export async function syncPortalConfigFromGoogleSheet(
   appsScriptUrl: string
-): Promise<{ portalOpenAt: string; portalCloseAt: string } | null> {
+): Promise<PortalSheetConfig | null> {
   const cleanUrl = appsScriptUrl.trim();
   if (!cleanUrl) return null;
   try {
     const sep = cleanUrl.includes('?') ? '&' : '?';
-    const res = await fetch(`${cleanUrl}${sep}action=getPortalSchedule&_ts=${Date.now()}`);
+    let res = await fetch(`${cleanUrl}${sep}action=getPortalConfig&_ts=${Date.now()}`);
     if (!res.ok) return null;
-    const data = (await res.json()) as {
+    let data = (await res.json()) as {
       ok?: boolean;
       found?: boolean;
+      repoUrl?: string;
+      programRepos?: string | Record<string, string>;
+      prefixBranchWithProgram?: string | boolean;
       portalOpenAt?: string;
       portalCloseAt?: string;
     };
+    if (data.found === undefined) {
+      res = await fetch(`${cleanUrl}${sep}action=getPortalSchedule&_ts=${Date.now()}`);
+      if (!res.ok) return null;
+      data = await res.json();
+    }
     if (!data.ok || !data.found) return null;
+
+    const cur = loadLabSettings();
+    const rawRepo = String(data.repoUrl || '').trim();
+    const parsedRepo = rawRepo ? parseGitHubRepoUrl(rawRepo) : null;
+    const normalizedRepo = parsedRepo
+      ? `https://github.com/${parsedRepo.owner}/${parsedRepo.repo}`
+      : rawRepo || cur.repoUrl;
+
+    let parsedProgramRepos: Record<string, string> = cur.programRepos || {};
+    if (typeof data.programRepos === 'string') {
+      if (data.programRepos.trim()) {
+        try {
+          const obj = JSON.parse(data.programRepos);
+          if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+            parsedProgramRepos = obj as Record<string, string>;
+          }
+        } catch {
+          // ignore malformed programRepos JSON
+        }
+      } else {
+        parsedProgramRepos = {};
+      }
+    } else if (data.programRepos && typeof data.programRepos === 'object') {
+      parsedProgramRepos = data.programRepos;
+    }
+
+    const rawPrefix = data.prefixBranchWithProgram;
+    const nextPrefix =
+      rawPrefix === true || rawPrefix === '1' || rawPrefix === 'true'
+        ? true
+        : rawPrefix === false || rawPrefix === '0' || rawPrefix === 'false'
+          ? false
+          : Boolean(cur.prefixBranchWithProgram);
+
     const portalOpenAt = String(data.portalOpenAt || '').trim();
     const portalCloseAt = String(data.portalCloseAt || '').trim();
-    const cur = loadLabSettings();
+
     saveLabSettings({
       ...cur,
+      repoUrl: normalizedRepo,
+      programRepos: parsedProgramRepos,
+      prefixBranchWithProgram: nextPrefix,
       portalOpenAt,
       portalCloseAt,
     });
-    return { portalOpenAt, portalCloseAt };
+
+    return {
+      repoUrl: normalizedRepo,
+      programRepos: parsedProgramRepos,
+      prefixBranchWithProgram: nextPrefix,
+      portalOpenAt,
+      portalCloseAt,
+    };
   } catch {
     return null;
   }
 }
 
-export async function savePortalScheduleToSheetAndLocal(
-  portalOpenAt: string,
-  portalCloseAt: string,
+export async function savePortalConfigToSheetAndLocal(
+  config: Partial<PortalSheetConfig>,
   appsScriptUrl: string
 ): Promise<{ syncedToSheet: boolean; reason?: 'no_url' | 'network_error' }> {
   const cur = loadLabSettings();
+  const nextRepoUrl =
+    config.repoUrl !== undefined ? config.repoUrl.trim() : cur.repoUrl;
+  const nextProgramRepos =
+    config.programRepos !== undefined ? config.programRepos : cur.programRepos || {};
+  const nextPrefix =
+    config.prefixBranchWithProgram !== undefined
+      ? Boolean(config.prefixBranchWithProgram)
+      : Boolean(cur.prefixBranchWithProgram);
+  const nextOpenAt =
+    config.portalOpenAt !== undefined ? config.portalOpenAt.trim() : cur.portalOpenAt || '';
+  const nextCloseAt =
+    config.portalCloseAt !== undefined ? config.portalCloseAt.trim() : cur.portalCloseAt || '';
+
   saveLabSettings({
     ...cur,
-    portalOpenAt: portalOpenAt.trim(),
-    portalCloseAt: portalCloseAt.trim(),
+    appsScriptUrl: appsScriptUrl.trim() || cur.appsScriptUrl,
+    repoUrl: nextRepoUrl,
+    programRepos: nextProgramRepos,
+    prefixBranchWithProgram: nextPrefix,
+    portalOpenAt: nextOpenAt,
+    portalCloseAt: nextCloseAt,
   });
-  const cleanUrl = appsScriptUrl.trim();
+
+  const cleanUrl = (appsScriptUrl || cur.appsScriptUrl || '').trim();
   if (!cleanUrl) {
     return { syncedToSheet: false, reason: 'no_url' };
   }
@@ -830,15 +929,34 @@ export async function savePortalScheduleToSheetAndLocal(
       mode: 'no-cors',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
-        action: 'savePortalSchedule',
-        portalOpenAt: portalOpenAt.trim(),
-        portalCloseAt: portalCloseAt.trim(),
+        action: 'savePortalConfig',
+        repoUrl: nextRepoUrl,
+        programRepos: JSON.stringify(nextProgramRepos),
+        prefixBranchWithProgram: nextPrefix ? '1' : '0',
+        portalOpenAt: nextOpenAt,
+        portalCloseAt: nextCloseAt,
       }),
     });
     return { syncedToSheet: true };
   } catch {
     return { syncedToSheet: false, reason: 'network_error' };
   }
+}
+
+export async function syncPortalScheduleFromGoogleSheet(
+  appsScriptUrl: string
+): Promise<{ portalOpenAt: string; portalCloseAt: string } | null> {
+  const cfg = await syncPortalConfigFromGoogleSheet(appsScriptUrl);
+  if (!cfg) return null;
+  return { portalOpenAt: cfg.portalOpenAt, portalCloseAt: cfg.portalCloseAt };
+}
+
+export async function savePortalScheduleToSheetAndLocal(
+  portalOpenAt: string,
+  portalCloseAt: string,
+  appsScriptUrl: string
+): Promise<{ syncedToSheet: boolean; reason?: 'no_url' | 'network_error' }> {
+  return savePortalConfigToSheetAndLocal({ portalOpenAt, portalCloseAt }, appsScriptUrl);
 }
 
 export async function syncSubmissionsFromGoogleSheet(
@@ -1256,23 +1374,56 @@ function getOrCreatePortalSettingsSheet_(ss) {
 
 function readPortalSchedule_(ss) {
   var sheet = getSheetCaseInsensitive_(ss, ["portal_settings", "settings"]);
-  if (!sheet) return { found: false, portalOpenAt: "", portalCloseAt: "" };
+  var cfg = {
+    found: false,
+    repoUrl: "",
+    programRepos: "",
+    prefixBranchWithProgram: "",
+    portalOpenAt: "",
+    portalCloseAt: ""
+  };
+  if (!sheet) return cfg;
   var rows = sheet.getDataRange().getValues();
-  var openAt = "";
-  var closeAt = "";
-  var hasAnyKey = false;
   for (var i = 1; i < rows.length; i++) {
     var k = String(rows[i][0] || "").trim();
     var v = String(rows[i][1] || "").trim();
-    if (k === "portalOpenAt") {
-      openAt = v;
-      hasAnyKey = true;
-    } else if (k === "portalCloseAt") {
-      closeAt = v;
-      hasAnyKey = true;
+    if (
+      k === "repoUrl" ||
+      k === "programRepos" ||
+      k === "prefixBranchWithProgram" ||
+      k === "portalOpenAt" ||
+      k === "portalCloseAt"
+    ) {
+      cfg[k] = v;
+      cfg.found = true;
     }
   }
-  return { found: hasAnyKey, portalOpenAt: openAt, portalCloseAt: closeAt };
+  return cfg;
+}
+
+function writePortalConfig_(ss, updates) {
+  var cur = readPortalSchedule_(ss);
+  var merged = {
+    repoUrl: updates.repoUrl !== undefined ? String(updates.repoUrl || "").trim() : cur.repoUrl,
+    programRepos: updates.programRepos !== undefined ? String(updates.programRepos || "").trim() : cur.programRepos,
+    prefixBranchWithProgram: updates.prefixBranchWithProgram !== undefined ? String(updates.prefixBranchWithProgram || "").trim() : cur.prefixBranchWithProgram,
+    portalOpenAt: updates.portalOpenAt !== undefined ? String(updates.portalOpenAt || "").trim() : cur.portalOpenAt,
+    portalCloseAt: updates.portalCloseAt !== undefined ? String(updates.portalCloseAt || "").trim() : cur.portalCloseAt
+  };
+  var schedSheet = getOrCreatePortalSettingsSheet_(ss);
+  var lastSchedRow = schedSheet.getLastRow();
+  if (lastSchedRow > 1) {
+    schedSheet.getRange(2, 1, lastSchedRow - 1, 3).clearContent();
+  }
+  schedSheet.getRange(1, 1, 1, 3).setValues([["Setting Key", "Value", "Updated At"]]);
+  var nowIso = new Date().toISOString();
+  schedSheet.getRange(2, 1, 5, 3).setValues([
+    ["repoUrl", merged.repoUrl, nowIso],
+    ["programRepos", merged.programRepos, nowIso],
+    ["prefixBranchWithProgram", merged.prefixBranchWithProgram, nowIso],
+    ["portalOpenAt", merged.portalOpenAt, nowIso],
+    ["portalCloseAt", merged.portalCloseAt, nowIso]
+  ]);
 }
 
 function doGet(e) {
@@ -1361,11 +1512,14 @@ function doGet(e) {
     return ContentService.createTextOutput(JSON.stringify({ ok: true, rubric: rubric }))
       .setMimeType(ContentService.MimeType.JSON);
   }
-  if (action === "getPortalSchedule") {
+  if (action === "getPortalConfig" || action === "getPortalSchedule") {
     var sched = readPortalSchedule_(ss);
     return ContentService.createTextOutput(JSON.stringify({
       ok: true,
       found: sched.found,
+      repoUrl: sched.repoUrl,
+      programRepos: sched.programRepos,
+      prefixBranchWithProgram: sched.prefixBranchWithProgram,
       portalOpenAt: sched.portalOpenAt,
       portalCloseAt: sched.portalCloseAt
     })).setMimeType(ContentService.MimeType.JSON);
@@ -1457,18 +1611,19 @@ function doPost(e) {
     if (outRows.length > 0) {
       rubSheet.getRange(2, 1, outRows.length, 4).setValues(outRows);
     }
+  } else if (data.action === "savePortalConfig") {
+    writePortalConfig_(ss, {
+      repoUrl: data.repoUrl,
+      programRepos: data.programRepos,
+      prefixBranchWithProgram: data.prefixBranchWithProgram,
+      portalOpenAt: data.portalOpenAt,
+      portalCloseAt: data.portalCloseAt
+    });
   } else if (data.action === "savePortalSchedule") {
-    var schedSheet = getOrCreatePortalSettingsSheet_(ss);
-    var lastSchedRow = schedSheet.getLastRow();
-    if (lastSchedRow > 1) {
-      schedSheet.getRange(2, 1, lastSchedRow - 1, 3).clearContent();
-    }
-    schedSheet.getRange(1, 1, 1, 3).setValues([["Setting Key", "Value", "Updated At"]]);
-    var nowIso = new Date().toISOString();
-    schedSheet.getRange(2, 1, 2, 3).setValues([
-      ["portalOpenAt", String(data.portalOpenAt || "").trim(), nowIso],
-      ["portalCloseAt", String(data.portalCloseAt || "").trim(), nowIso]
-    ]);
+    writePortalConfig_(ss, {
+      portalOpenAt: data.portalOpenAt,
+      portalCloseAt: data.portalCloseAt
+    });
   } else if (data.action === "sendOtp") {
     MailApp.sendEmail(data.email, "PatientTracker Faculty Password Reset OTP", "Your OTP code is: " + data.otp);
   }

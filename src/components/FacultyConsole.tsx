@@ -57,7 +57,9 @@ import {
 import { buildSandboxedPreviewHtml } from '@/src/lib/sandboxPreview';
 import {
   APPS_SCRIPT_TEMPLATE,
+  DEFAULT_PLACEHOLDER_REPO_URL,
   DEFAULT_RUBRIC_CRITERIA,
+  ENV_APPS_SCRIPT_URL,
   RubricBreakdown,
   RubricCriterion,
   StudentRecord,
@@ -74,13 +76,13 @@ import {
   recordSubmissionToSheetAndLocal,
   resolveStudentBranchName,
   saveLabSettings,
-  savePortalScheduleToSheetAndLocal,
+  savePortalConfigToSheetAndLocal,
   saveRubricToSheetAndLocal,
   saveStudentRoster,
   saveSubmissions,
   sendFacultyOtp,
   sha256Hex,
-  syncPortalScheduleFromGoogleSheet,
+  syncPortalConfigFromGoogleSheet,
   syncRosterFromGoogleSheet,
   syncRubricFromGoogleSheet,
   syncSubmissionsFromGitHub,
@@ -225,7 +227,7 @@ export const FacultyConsole: React.FC<Props> = ({
 
   async function handleSyncFromSheet(
     scriptUrlOverride?: string,
-    options?: { quietIfNeedsScriptUpdate?: boolean; skipScheduleSync?: boolean }
+    options?: { quietIfNeedsScriptUpdate?: boolean; skipConfigSync?: boolean }
   ) {
     const targetUrl = (scriptUrlOverride ?? appsScriptInput ?? loadLabSettings().appsScriptUrl).trim();
     if (!targetUrl) {
@@ -239,28 +241,41 @@ export const FacultyConsole: React.FC<Props> = ({
     }
     setSheetSyncBusy(true);
     try {
-      const [rosterResult, syncedSubs, syncedRubric, syncedSchedule] = await Promise.all([
+      const [rosterResult, syncedSubs, syncedRubric, syncedConfig] = await Promise.all([
         syncRosterFromGoogleSheet(targetUrl),
         syncSubmissionsFromGoogleSheet(targetUrl),
         syncRubricFromGoogleSheet(targetUrl),
-        options?.skipScheduleSync
+        options?.skipConfigSync
           ? Promise.resolve(null)
-          : syncPortalScheduleFromGoogleSheet(targetUrl),
+          : syncPortalConfigFromGoogleSheet(targetUrl),
       ]);
       setSubmissions(syncedSubs);
       if (syncedRubric) {
         setRubricCriteria(syncedRubric);
         setDraftCriteria(syncedRubric.map((c) => ({ ...c })));
       }
-      if (syncedSchedule && !options?.skipScheduleSync) {
-        setPortalOpenInput(toDateTimeLocalValue(syncedSchedule.portalOpenAt));
-        setPortalCloseInput(toDateTimeLocalValue(syncedSchedule.portalCloseAt));
+      if (syncedConfig && !options?.skipConfigSync) {
+        if (syncedConfig.repoUrl && syncedConfig.repoUrl !== DEFAULT_PLACEHOLDER_REPO_URL) {
+          setRepoUrlInput(syncedConfig.repoUrl);
+          const parsedSynced = parseGitHubRepoUrl(syncedConfig.repoUrl);
+          if (parsedSynced) {
+            onConnectGitHub({
+              owner: parsedSynced.owner,
+              repo: parsedSynced.repo,
+              token: githubConfig?.token || '',
+            });
+          }
+        }
+        setProgramRepos(syncedConfig.programRepos || {});
+        setPrefixBranchWithProgram(Boolean(syncedConfig.prefixBranchWithProgram));
+        setPortalOpenInput(toDateTimeLocalValue(syncedConfig.portalOpenAt));
+        setPortalCloseInput(toDateTimeLocalValue(syncedConfig.portalCloseAt));
       }
       if (rosterResult.synced) {
         setRoster(rosterResult.roster);
         setStatusMsg({
           type: 'success',
-          text: `Synced ${rosterResult.count} student(s), ${syncedSubs.length} submission(s)${syncedRubric ? `, and ${syncedRubric.length} rubric criteria` : ''} from Google Sheet.`,
+          text: `Synced ${rosterResult.count} student(s), ${syncedSubs.length} submission(s)${syncedRubric ? `, ${syncedRubric.length} rubric criteria` : ''}${syncedConfig ? ', and repo settings' : ''} from Google Sheet.`,
         });
       } else if (!options?.quietIfNeedsScriptUpdate || rosterResult.needsScriptUpdate) {
         setStatusMsg({
@@ -424,6 +439,34 @@ export const FacultyConsole: React.FC<Props> = ({
       setLocalState(state);
     }
   }
+
+  useEffect(() => {
+    if (!authenticated) return;
+    const savedScriptUrl = loadLabSettings().appsScriptUrl.trim();
+    if (!savedScriptUrl) return;
+    syncPortalConfigFromGoogleSheet(savedScriptUrl)
+      .then((cfg) => {
+        if (!cfg) return;
+        if (cfg.repoUrl && cfg.repoUrl !== DEFAULT_PLACEHOLDER_REPO_URL) {
+          setRepoUrlInput(cfg.repoUrl);
+          const parsedSynced = parseGitHubRepoUrl(cfg.repoUrl);
+          if (parsedSynced) {
+            onConnectGitHub({
+              owner: parsedSynced.owner,
+              repo: parsedSynced.repo,
+              token: githubConfig?.token || '',
+            });
+          }
+        }
+        setProgramRepos(cfg.programRepos || {});
+        setPrefixBranchWithProgram(Boolean(cfg.prefixBranchWithProgram));
+        setPortalOpenInput(toDateTimeLocalValue(cfg.portalOpenAt));
+        setPortalCloseInput(toDateTimeLocalValue(cfg.portalCloseAt));
+      })
+      .catch(() => {});
+    // Only run once when faculty logs in so manual edits aren't overwritten
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authenticated]);
 
   useEffect(() => {
     onAuthChange?.(authenticated);
@@ -594,8 +637,17 @@ export const FacultyConsole: React.FC<Props> = ({
     }
 
     if (cleanedScript) {
-      await savePortalScheduleToSheetAndLocal(openIso, closeIso, cleanedScript);
-      await handleSyncFromSheet(cleanedScript, { skipScheduleSync: true });
+      await savePortalConfigToSheetAndLocal(
+        {
+          repoUrl: normalizedRepo,
+          programRepos: cleanedProgramRepos,
+          prefixBranchWithProgram,
+          portalOpenAt: openIso,
+          portalCloseAt: closeIso,
+        },
+        cleanedScript
+      );
+      await handleSyncFromSheet(cleanedScript, { skipConfigSync: true });
     } else {
       const winSummary = evaluatePortalWindow(nextSettings);
       setStatusMsg({
@@ -609,7 +661,10 @@ export const FacultyConsole: React.FC<Props> = ({
     setPortalOpenInput('');
     setPortalCloseInput('');
     const cleanedScript = appsScriptInput.trim() || loadLabSettings().appsScriptUrl;
-    const res = await savePortalScheduleToSheetAndLocal('', '', cleanedScript);
+    const res = await savePortalConfigToSheetAndLocal(
+      { portalOpenAt: '', portalCloseAt: '' },
+      cleanedScript
+    );
     setStatusMsg({
       type: 'success',
       text: res.syncedToSheet
@@ -1659,12 +1714,22 @@ export const FacultyConsole: React.FC<Props> = ({
                   placeholder="https://github.com/faculty/PatientTracker-MCA"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
                 />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Saved to your Google Sheet (<span className="font-mono">portal_settings</span>) so students on any lab computer automatically receive this link in Read-Only mode.
+                </p>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700" htmlFor="appsScriptUrl">
-                  Google Apps Script Web App URL (Optional)
-                </label>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-slate-700" htmlFor="appsScriptUrl">
+                    Google Apps Script Web App URL (Optional)
+                  </label>
+                  {ENV_APPS_SCRIPT_URL && (
+                    <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">
+                      Active via GitHub Secret (VITE_APPS_SCRIPT_URL)
+                    </span>
+                  )}
+                </div>
                 <input
                   id="appsScriptUrl"
                   type="url"
@@ -1673,6 +1738,11 @@ export const FacultyConsole: React.FC<Props> = ({
                   placeholder="https://script.google.com/macros/s/.../exec"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
                 />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {ENV_APPS_SCRIPT_URL
+                    ? 'Build-time environment variable VITE_APPS_SCRIPT_URL is configured — all student and faculty lab systems automatically synchronize with this Google Sheet without browser cache.'
+                    : 'For cross-computer lab access without browser cache or URL parameters, store this /exec URL as GitHub Actions secret VITE_APPS_SCRIPT_URL (Repo Settings → Secrets and variables → Actions).'}
+                </p>
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2.5">
@@ -1874,7 +1944,7 @@ export const FacultyConsole: React.FC<Props> = ({
 
             <details className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
               <summary className="cursor-pointer font-semibold text-slate-800">
-                Google Sheet Apps Script Code (<span className="font-mono">code.js</span> — students + submission + rubric + OTP)
+                Google Sheet Apps Script Code (<span className="font-mono">code.js</span> — students + submission + rubric + portal_settings + OTP)
               </summary>
               <div className="mt-2 space-y-2">
                 <p className="text-slate-600">

@@ -1,159 +1,114 @@
 %PDF-1.4
-1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
-2 0 obj << /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >> endobj
-3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
-4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj
-5 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >> endobj
-6 0 obj << /Length 7501 >> stream
-0.06 0.46 0.43 rg
-44 771 507 38 re f
-1 1 1 rg
-BT /F2 13 Tf 56 793 Td (PatientTracker MCA Lab - Faculty Lab Manual) Tj ET
-BT /F1 8.5 Tf 56 779 Td (GitHub Setup, Portal Schedule, Dynamic Rubric Evaluation, Sheet Sync & PR Merging) Tj ET
-0.94 0.96 0.98 rg
-44 743 507 18 re f
-0.06 0.09 0.16 rg
-BT /F2 10.5 Tf 52 747 Td (Part 1: GitHub Repository & Faculty PAT Setup) Tj ET
-0.06 0.38 0.35 rg
-BT /F2 9.5 Tf 48 727 Td (Step 01 - Create Central / Program Lab Repository on GitHub) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 714 Td (- Sign in to your Faculty GitHub account at https://github.com.) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 702.2 Td (- Create a repository \(empty or with README - e.g., BCA52005-CA2-ODD-SEM-26-27 or) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 690.4000000000001 Td (  PatientTracker-MCA\), or create it via Connect GitHub Repo -> Create New Faculty Repo.) Tj ET
-0.06 0.38 0.35 rg
-BT /F2 9.5 Tf 48 674.6000000000001 Td (Step 02 - Generate Faculty Classic PAT \(repo + workflow Scopes\)) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 661.6000000000001 Td (- Go to GitHub.com -> Profile picture -> Settings -> Developer settings -> Personal) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 649.8000000000002 Td (  access tokens -> Tokens \(classic\) -> Generate new token \(classic\).) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 638.0000000000002 Td (- Set a Note \(e.g., PatientTracker Faculty Admin\) and Expiration.) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 626.2000000000003 Td (- Check the top-level "repo" scope AND the "workflow" scope \(needed to push) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 614.4000000000003 Td (  .github/workflows/ci.yml\), then copy the generated token \(ghp_...\).) Tj ET
-0.06 0.38 0.35 rg
-BT /F2 9.5 Tf 48 598.6000000000004 Td (Step 03 - Invite Students as Collaborators) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 585.6000000000004 Td (- Open your lab repository \(or Organization\) -> Settings -> Collaborators -> Add people.) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 573.8000000000004 Td (- Add each student GitHub username or email with Write access and instruct them to) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 562.0000000000005 Td (  accept the collaboration invite before pushing.) Tj ET
-0.94 0.96 0.98 rg
-44 536.2000000000005 507 18 re f
-0.06 0.09 0.16 rg
-BT /F2 10.5 Tf 52 540.2000000000005 Td (Part 2: Faculty Console Execution Flow \(#/faculty\)) Tj ET
-0.06 0.38 0.35 rg
-BT /F2 9.5 Tf 48 520.2000000000005 Td (Step 01 - Open Faculty Portal & Sign In) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 507.2000000000005 Td (- Open <App-URL>/#/faculty and sign in \(default: faculty / Admin@123\).) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 495.4000000000005 Td (- Use Change Password in the top bar \(or Forgot Password? with email OTP verification\)) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 483.6000000000005 Td (  to set a new password and Official Faculty Email.) Tj ET
-0.06 0.38 0.35 rg
-BT /F2 9.5 Tf 48 467.80000000000047 Td (Step 02 - Configure Repo Link, Open/Close Schedule & Sheet Relay \(Tab 1\)) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 454.80000000000047 Td (- Under 1. Repo & Sheet Setup, enter the default GitHub Repository URL, optional) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 443.00000000000045 Td (  Program-to-Repo mappings, branch prefix toggle, optional Student Portal Opening &) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 431.20000000000044 Td (  Closing Date/Time \(calendar + time\), and Google Apps Script Web App URL.) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 419.40000000000043 Td (- Expand Google Sheet Apps Script Code \(code.js - students + submission + rubric +) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 407.6000000000004 Td (  portal_settings + OTP\) anytime to Copy or Download code.js for Apps Script deployment.) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 395.8000000000004 Td (- Click Save Lab Settings to save settings & schedule to Google Sheet, click Sync) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 384.0000000000004 Td (  Students from Sheet to load your class roster, and click Copy Student Portal URL to) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 372.2000000000004 Td (  share the pre-configured #/student link.) Tj ET
-0.06 0.38 0.35 rg
-BT /F2 9.5 Tf 48 356.4000000000004 Td (Step 03 - Connect Faculty PAT & Initialize Starter Repo + Branches \(One-Time\)) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 343.4000000000004 Td (- Click Connect GitHub Repo in the top header, enter owner/repo and your Faculty Classic) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 331.60000000000036 Td (  PAT \(ghp_...\), and connect.) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 319.80000000000035 Td (- Click Initialize Starter Repo & 3 Branches - even on an empty GitHub repository, this) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 308.00000000000034 Td (  creates main, commits starter files, and creates module-login, module-doctor, and) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 296.20000000000033 Td (  module-patient.) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 284.4000000000003 Td (- Single-Time Per Repository: Once initialized on GitHub, you do NOT need to re-) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 272.6000000000003 Td (  initialize on future logins or after session expiry - simply reconnect your PAT in the) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 260.8000000000003 Td (  header.) Tj ET
-0.06 0.38 0.35 rg
-BT /F2 9.5 Tf 48 245.00000000000028 Td (Step 04 - Register Students & Mapped Branches \(Tab 2\)) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 232.00000000000028 Td (- Under 2. Students & Exercise Mapping, add students \(Email, RegNo, Name, Program/Dept,) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 220.20000000000027 Td (  Exercise 01-54\), use Bulk Paste CSV, or Sync Students from Sheet.) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 208.40000000000026 Td (- Optionally click Create Mapped Student Branches on Tab 1 to pre-create all stu-XX-...) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 196.60000000000025 Td (  branches.) Tj ET
-0.06 0.38 0.35 rg
-BT /F2 9.5 Tf 48 180.80000000000024 Td (Step 05 - Customize Rubric, Sync Submissions & Evaluate \(Tab 3\)) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 167.80000000000024 Td (- Under 3. Submissions & Rubric, click Edit Rubric & Marks to rename/add/remove) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 156.00000000000023 Td (  criteria, adjust max marks, or reset to the default 50-mark rubric.) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 144.20000000000022 Td (- Use Sync from Sheet to mirror current Google Sheet rows cleanly \(rows deleted in) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 132.4000000000002 Td (  Google Sheets stay removed\), or Pull from GitHub for direct branch/PR submissions.) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 120.60000000000021 Td (- Click Evaluate / Edit Evaluation on any row to inspect Source Code and Live Output,) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 108.80000000000021 Td (  score active criteria, add Faculty Remarks, set Status to Evaluated \(Unlock Student) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 97.00000000000021 Td (  PDF\) or Needs Revision, and save.) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 85.20000000000022 Td (- Click PDF on evaluated rows to print/save the student Hard-Copy Lab Record PDF, or) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 73.40000000000022 Td (  Export Gradebook \(.csv\).) Tj ET
-0.45 0.50 0.58 rg
-BT /F1 8 Tf 44 26 Td (PatientTracker MCA Lab Studio | Hindustan Institute of Technology & Science) Tj ET
-BT /F1 8 Tf 499 26 Td (Page 1 of 2) Tj ET
-endstream endobj
-7 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >> endobj
-8 0 obj << /Length 1545 >> stream
-0.06 0.38 0.35 rg
-BT /F2 9.5 Tf 48 795 Td (Step 06 - Review PRs & Merge Module Branches -> main \(Tab 4\)) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 782 Td (- Under 4. PRs & Module Merges, review student Pull Requests and click Merge PR into) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 770.2 Td (  module-login, module-doctor, and module-patient, then click Merge 3 Module Branches ->) Tj ET
-0.20 0.25 0.33 rg
-BT /F1 8.8 Tf 56 758.4000000000001 Td (  main.) Tj ET
-0.94 0.96 0.98 rg
-44 732.6000000000001 507 18 re f
-0.06 0.09 0.16 rg
-BT /F2 10.5 Tf 52 736.6000000000001 Td (50-Mark Practical Rubric Reference \(Default - Configurable by Faculty\)) Tj ET
-0.12 0.16 0.23 rg
-BT /F1 8.8 Tf 54 716.6000000000001 Td (1. Git Repository Initialization & .gitignore  --  Max 5 Marks) Tj ET
-0.12 0.16 0.23 rg
-BT /F1 8.8 Tf 54 704.1000000000001 Td (2. Conventional Commits & Branch Discipline  --  Max 10 Marks) Tj ET
-0.12 0.16 0.23 rg
-BT /F1 8.8 Tf 54 691.6000000000001 Td (3. Module Branching & Conflict Resolution  --  Max 10 Marks) Tj ET
-0.12 0.16 0.23 rg
-BT /F1 8.8 Tf 54 679.1000000000001 Td (4. Pull Request & Peer Code Review  --  Max 10 Marks) Tj ET
-0.12 0.16 0.23 rg
-BT /F1 8.8 Tf 54 666.6000000000001 Td (5. GitHub Actions CI/CD Validation  --  Max 5 Marks) Tj ET
-0.12 0.16 0.23 rg
-BT /F1 8.8 Tf 54 654.1000000000001 Td (6. Working HTML5/CSS3/JS Output & Viva  --  Max 10 Marks) Tj ET
-0.45 0.50 0.58 rg
-BT /F1 8 Tf 44 26 Td (PatientTracker MCA Lab Studio | Hindustan Institute of Technology & Science) Tj ET
-BT /F1 8 Tf 499 26 Td (Page 2 of 2) Tj ET
-endstream endobj
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Length 5716 >>
+stream
+BT /F2 15 Tf 0.06 0.46 0.43 rg 1 0 0 1 46 795.00 Tm (BCB52005 Lab Portal -- Faculty Lab Manual) Tj ET
+BT /F1 9.5 Tf 0.35 0.40 0.47 rg 1 0 0 1 46 770.25 Tm (GitHub PAT Setup, Google Sheet Sync \(VITE_APPS_SCRIPT_URL\), Repo Initialization & Evaluation Flow) Tj ET
+BT /F2 11.5 Tf 0.06 0.10 0.16 rg 1 0 0 1 46 744.38 Tm (Part 1: GitHub Repository & Faculty PAT Setup) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 724.00 Tm (Step 01 -- Create Central / Program Lab Repository on GitHub) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 707.50 Tm (- Sign in to your Faculty GitHub account at https://github.com.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 692.00 Tm (- Create a repository \(empty or with README -- e.g., BCA52005-CA2-ODD-SEM-26-27 or) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 678.50 Tm (  PatientTracker-MCA\), or create it directly via Connect GitHub Repo -> Create New) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 665.00 Tm (  Faculty Repo.) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 640.50 Tm (Step 02 -- Generate Faculty Classic PAT \(repo + workflow Scopes\)) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 624.00 Tm (- Go to GitHub.com -> Profile picture -> Settings -> Developer settings -> Personal) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 610.50 Tm (  access tokens -> Tokens \(classic\) -> Generate new token \(classic\).) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 595.00 Tm (- Set a Note \(e.g., PatientTracker Faculty Admin\) and Expiration.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 579.50 Tm (- Check the top-level "repo" scope AND the "workflow" scope \(needed to push) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 566.00 Tm (  .github/workflows/ci.yml\), then copy the generated token \(ghp_...\).) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 541.50 Tm (Step 03 -- Invite Students as Collaborators) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 525.00 Tm (- Open your lab repository \(or GitHub Organization\) -> Settings -> Collaborators -> Add) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 511.50 Tm (  people.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 496.00 Tm (- Add each student's GitHub username or email with Write access and instruct them to) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 482.50 Tm (  accept the collaboration invite before pushing.) Tj ET
+BT /F2 11.5 Tf 0.06 0.10 0.16 rg 1 0 0 1 46 444.50 Tm (Part 2: Faculty Console Execution Flow \(#/faculty\)) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 424.12 Tm (Step 01 -- Open Faculty Portal & Sign In) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 407.62 Tm (- Open <App-URL>/#/faculty and sign in \(default: faculty / Admin@123\).) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 392.12 Tm (- Use Change Password in the top bar \(or Forgot Password? with email OTP verification\)) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 378.62 Tm (  to set a new password and Official Faculty Email.) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 354.12 Tm (Step 02 -- Configure Repo Link, GitHub Secret & Google Sheet Relay \(Tab 1\)) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 337.62 Tm (- Under 1. Repo & Sheet Setup, enter the default Student Lab GitHub Repository URL,) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 324.12 Tm (  optional Program-to-Repo mappings \(e.g., MCA-BDA, MCA-GenAI\), branch prefix toggle,) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 310.62 Tm (  optional Student Portal Opening & Closing Date/Time schedule \(calendar + time\), and) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 297.12 Tm (  Google Apps Script Web App URL.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 281.62 Tm (- Cross-PC Lab Synchronization \(Recommended\): Add VITE_APPS_SCRIPT_URL \(your Apps Script) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 268.12 Tm (  /exec URL\) in your GitHub Repository -> Settings -> Secrets and variables -> Actions) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 254.62 Tm (  and re-deploy GitHub Pages. Every college lab computer will then connect to your) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 241.12 Tm (  Google Sheet automatically without relying on browser cache or URL parameters.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 225.62 Tm (- When you click Save Lab Settings, your GitHub Repository Link, Program mappings,) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 212.12 Tm (  branch prefix, and Open/Close schedule are stored in the Google Sheet \(portal_settings) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 198.62 Tm (  tab\) so students signing in on any computer automatically receive the Repository Link) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 185.12 Tm (  in Read-Only mode.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 169.62 Tm (- Expand Google Sheet Apps Script Code \(code.js -- students + submission + rubric +) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 156.12 Tm (  portal_settings + OTP\) anytime to Copy or Download code.js for Apps Script deployment) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 142.62 Tm (  \(re-deploy a New version after updating\). Click Sync Students from Sheet to load your) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 129.12 Tm (  class roster, or Copy Student Portal URL to share a direct #/student link.) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 104.62 Tm (Step 03 -- Connect Faculty PAT & Initialize Starter Repo + Branches \(One-Time) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 90.12 Tm (Setup\)) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 73.62 Tm (- Click Connect GitHub Repo in the top header, enter owner/repo and your Faculty Classic) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 4852 >>
+stream
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 795.00 Tm (  PAT \(ghp_...\), and connect \(status switches from Local Lab Sandbox mode to PAT) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 781.50 Tm (  connected -- writes directly to GitHub\).) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 766.00 Tm (- Click Initialize Starter Repo & 3 Branches -- even on an empty GitHub repository, this) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 752.50 Tm (  creates main, commits starter files, and creates module-login, module-doctor, and) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 739.00 Tm (  module-patient.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 723.50 Tm (- Single-Time Per Repository: Once initialized on GitHub, you do NOT need to re-) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 710.00 Tm (  initialize on future logins or after session expiry -- simply reconnect your PAT via) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 696.50 Tm (  Connect GitHub Repo when returning.) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 672.00 Tm (Step 04 -- Register Students & Mapped Branches \(Tab 2\)) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 655.50 Tm (- Under 2. Students & Exercise Mapping, add students \(Email, RegNo, Name, Program/Dept,) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 642.00 Tm (  Exercise 01-54\), use Bulk Paste CSV, or Sync Students from Sheet.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 626.50 Tm (- Optionally click Create Mapped Student Branches on Tab 1 to pre-create all stu-XX-...) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 613.00 Tm (  branches \(otherwise each student's branch is auto-created on their first push\).) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 588.50 Tm (Step 05 -- Customize Rubric, Sync Submissions & Evaluate \(Tab 3\)) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 572.00 Tm (- Under 3. Submissions & Rubric, click Edit Rubric & Marks to rename/add/remove) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 558.50 Tm (  criteria, change max marks, or reset to the default 50-mark rubric \(syncs to the) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 545.00 Tm (  Google Sheet rubric tab\).) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 529.50 Tm (- Use Sync from Sheet to mirror current Google Sheet rows cleanly \(rows deleted in) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 516.00 Tm (  Google Sheets stay removed\), or use Pull from GitHub to pull code directly from) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 502.50 Tm (  student branches & Pull Requests \(including cross-repo fork PRs\).) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 487.00 Tm (- Click Evaluate / Edit Evaluation on any row to inspect Source Code and Live Rendered) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 473.50 Tm (  Output, score each active rubric criterion, add Faculty Remarks, set Status to) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 460.00 Tm (  Evaluated \(Unlock Student PDF\) or Needs Revision, and save.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 444.50 Tm (- Click PDF on evaluated rows to view/print the student's Hard-Copy Lab Record PDF \(with) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 431.00 Tm (  HITS Cover Front Page\), or click Export Gradebook \(.csv\) for dynamic rubric marks.) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 406.50 Tm (Step 06 -- Review PRs & Merge Module Branches -> main \(Tab 4\)) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 390.00 Tm (- Under 4. PRs & Module Merges, review student Pull Requests and click Merge PR \(or) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 376.50 Tm (  review diffs and merge on GitHub\) to merge into module-login, module-doctor, and) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 363.00 Tm (  module-patient.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 347.50 Tm (- At the end of the lab, click Merge 3 Module Branches -> main to integrate all 3 module) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 334.00 Tm (  branches into main.) Tj ET
+BT /F2 11.5 Tf 0.06 0.10 0.16 rg 1 0 0 1 46 296.00 Tm (50-Mark Practical Rubric Reference) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 275.62 Tm (1. Git Repository Initialization & .gitignore  [5 marks]) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 261.12 Tm (2. Meaningful Conventional Commits \(feat/fix/style\)  [10 marks]) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 246.62 Tm (3. Module Branching & Conflict Resolution  [10 marks]) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 232.12 Tm (4. Pull Request & Peer Code Review  [10 marks]) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 217.62 Tm (5. GitHub Actions CI/CD Validation  [5 marks]) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 203.12 Tm (6. Working HTML5/CSS3/JS Output & Viva  [10 marks]) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
 xref
 0 9
 0000000000 65535 f 
@@ -162,10 +117,11 @@ xref
 0000000121 00000 n 
 0000000191 00000 n 
 0000000266 00000 n 
-0000000402 00000 n 
-0000007955 00000 n 
-0000008091 00000 n 
-trailer << /Size 9 /Root 1 0 R >>
+0000006034 00000 n 
+0000006176 00000 n 
+0000011080 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
 startxref
-9688
+11222
 %%EOF

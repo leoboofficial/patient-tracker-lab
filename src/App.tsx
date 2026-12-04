@@ -9,6 +9,7 @@ import {
   RubricCriterion,
   loadLabSettings,
   saveLabSettings,
+  savePortalConfigToSheetAndLocal,
   saveRubricCriteria,
 } from '@/src/lib/sheetsAndAuth';
 import { StudentWorkbench } from '@/src/components/StudentWorkbench';
@@ -230,10 +231,17 @@ export default function App() {
           setGithubConfig(cfg);
           if (parsed.route === 'faculty') {
             const existing = loadLabSettings();
+            const nextRepoUrl = `https://github.com/${cfg.owner}/${cfg.repo}`;
             saveLabSettings({
               ...existing,
-              repoUrl: `https://github.com/${cfg.owner}/${cfg.repo}`,
+              repoUrl: nextRepoUrl,
             });
+            if (existing.appsScriptUrl.trim()) {
+              savePortalConfigToSheetAndLocal(
+                { repoUrl: nextRepoUrl },
+                existing.appsScriptUrl
+              ).catch(() => {});
+            }
           }
         }}
         onDisconnect={() => setGithubConfig(null)}

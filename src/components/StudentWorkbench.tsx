@@ -46,6 +46,7 @@ import {
 } from '@/src/lib/localLabStore';
 import { buildSandboxedPreviewHtml } from '@/src/lib/sandboxPreview';
 import {
+  DEFAULT_PLACEHOLDER_REPO_URL,
   LabSettings,
   StudentRecord,
   SubmissionRecord,
@@ -57,7 +58,7 @@ import {
   parseGitHubRepoUrl,
   recordSubmissionToSheetAndLocal,
   resolveRepoForProgram,
-  syncPortalScheduleFromGoogleSheet,
+  syncPortalConfigFromGoogleSheet,
   syncRubricFromGoogleSheet,
   syncSubmissionsFromGoogleSheet,
   verifyStudentWithSheetOrLocal,
@@ -152,6 +153,13 @@ export const StudentWorkbench: React.FC<Props> = ({
         }
       }
     }
+    if (
+      latest.repoUrl &&
+      latest.repoUrl.trim() &&
+      latest.repoUrl.trim() !== DEFAULT_PLACEHOLDER_REPO_URL
+    ) {
+      return resolveRepoForProgram(program || '', latest);
+    }
     if (cfg?.owner && cfg?.repo) {
       return `https://github.com/${cfg.owner}/${cfg.repo}`;
     }
@@ -226,12 +234,12 @@ export const StudentWorkbench: React.FC<Props> = ({
   }, []);
 
   useEffect(() => {
-    const refreshScheduleOnLoad = () => {
+    const refreshConfigOnLoad = () => {
       const s = loadLabSettings();
       setLabSettingsState(s);
       setNowTick(Date.now());
       if (s.appsScriptUrl.trim()) {
-        syncPortalScheduleFromGoogleSheet(s.appsScriptUrl)
+        syncPortalConfigFromGoogleSheet(s.appsScriptUrl)
           .then((res) => {
             if (res) {
               setLabSettingsState(loadLabSettings());
@@ -241,9 +249,9 @@ export const StudentWorkbench: React.FC<Props> = ({
           .catch(() => {});
       }
     };
-    refreshScheduleOnLoad();
-    window.addEventListener('hashchange', refreshScheduleOnLoad);
-    return () => window.removeEventListener('hashchange', refreshScheduleOnLoad);
+    refreshConfigOnLoad();
+    window.addEventListener('hashchange', refreshConfigOnLoad);
+    return () => window.removeEventListener('hashchange', refreshConfigOnLoad);
   }, []);
 
   const taskMeta = useMemo(() => {
@@ -322,7 +330,7 @@ export const StudentWorkbench: React.FC<Props> = ({
     };
   }, [student, cloned, isPortalLocked, assignedCode, contributorsText, commitSummary]);
 
-  // Keep faculty repository link & PAT synced from URL params, connected repo modal, or Program mapping
+  // Keep faculty repository link & PAT synced from URL params, Google Sheet portal_settings, connected repo modal, or Program mapping
   useEffect(() => {
     const resolvedUrl = resolveFacultyRepoUrl(githubConfig, student?.department);
     setRepoUrlInput(resolvedUrl);
@@ -343,7 +351,7 @@ export const StudentWorkbench: React.FC<Props> = ({
           .catch(() => {});
       }
     }
-  }, [githubConfig, student?.department]);
+  }, [githubConfig, student?.department, labSettingsState.repoUrl, labSettingsState.programRepos]);
 
   // If urlRollNo was provided on link, pre-fill helper banner (still requires Email + RegNo login)
   const linkedTaskHint = useMemo(() => {
@@ -356,7 +364,17 @@ export const StudentWorkbench: React.FC<Props> = ({
     setLoginError('');
     setLoginBusy(true);
     try {
-      const latestSettings = loadLabSettings();
+      let latestSettings = loadLabSettings();
+      if (latestSettings.appsScriptUrl.trim()) {
+        await Promise.all([
+          syncPortalConfigFromGoogleSheet(latestSettings.appsScriptUrl),
+          syncRubricFromGoogleSheet(latestSettings.appsScriptUrl),
+        ]);
+        latestSettings = loadLabSettings();
+        setLabSettingsState(latestSettings);
+        setNowTick(Date.now());
+      }
+
       const verified = await verifyStudentWithSheetOrLocal(
         emailInput,
         regNoInput,
@@ -398,11 +416,7 @@ export const StudentWorkbench: React.FC<Props> = ({
       const fileName = verified.filePath.split('/')[1] || verified.filePath;
       setCommitSummary(`implement ${fileName}`);
       if (latestSettings.appsScriptUrl.trim()) {
-        const [synced] = await Promise.all([
-          syncSubmissionsFromGoogleSheet(latestSettings.appsScriptUrl),
-          syncRubricFromGoogleSheet(latestSettings.appsScriptUrl),
-          syncPortalScheduleFromGoogleSheet(latestSettings.appsScriptUrl),
-        ]);
+        const synced = await syncSubmissionsFromGoogleSheet(latestSettings.appsScriptUrl);
         setSubmissions(synced);
         setLabSettingsState(loadLabSettings());
         setNowTick(Date.now());
@@ -424,13 +438,14 @@ export const StudentWorkbench: React.FC<Props> = ({
         const [synced] = await Promise.all([
           syncSubmissionsFromGoogleSheet(latestSettings.appsScriptUrl),
           syncRubricFromGoogleSheet(latestSettings.appsScriptUrl),
-          syncPortalScheduleFromGoogleSheet(latestSettings.appsScriptUrl),
+          syncPortalConfigFromGoogleSheet(latestSettings.appsScriptUrl),
         ]);
         setSubmissions(synced);
       } else {
         setSubmissions(loadSubmissions());
       }
       setLabSettingsState(loadLabSettings());
+      setRepoUrlInput(resolveFacultyRepoUrl(githubConfig, student?.department));
       setNowTick(Date.now());
     } finally {
       setEvalRefreshBusy(false);
@@ -625,7 +640,7 @@ export const StudentWorkbench: React.FC<Props> = ({
   async function checkPortalWindowLive(): Promise<ReturnType<typeof evaluatePortalWindow>> {
     const latest = loadLabSettings();
     if (latest.appsScriptUrl.trim()) {
-      await syncPortalScheduleFromGoogleSheet(latest.appsScriptUrl).catch(() => null);
+      await syncPortalConfigFromGoogleSheet(latest.appsScriptUrl).catch(() => null);
     }
     const updated = loadLabSettings();
     setLabSettingsState(updated);
@@ -1535,7 +1550,7 @@ export const StudentWorkbench: React.FC<Props> = ({
                 className="w-full cursor-not-allowed rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 font-mono text-xs text-slate-700 focus:outline-none"
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                Program, Repository, and Branch are auto-mapped from faculty settings (read-only). Just paste your GitHub PAT below.
+                Program, Faculty Repository (synced from Google Sheet in Read-Only mode), and Branch are auto-mapped from faculty settings. Just paste your GitHub PAT below.
               </p>
             </div>
 

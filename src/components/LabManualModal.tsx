@@ -47,11 +47,12 @@ const FACULTY_SECTIONS = [
         ],
       },
       {
-        title: 'Step 02 — Configure Repo Link, Program Repos & Google Sheet Relay (Tab 1)',
+        title: 'Step 02 — Configure Repo Link, GitHub Secret & Google Sheet Relay (Tab 1)',
         items: [
-          'Under 1. Repo & Sheet Setup, enter the default Student Lab GitHub Repository URL, optional Program-to-Repo mappings (e.g., MCA-BDA, MCA-GenAI), branch prefix toggle, optional Student Portal Opening & Closing Date/Time schedule (calendar + time), and optional Google Apps Script Web App URL.',
-          'Expand Google Sheet Apps Script Code (code.js — students + submission + rubric + portal_settings + OTP) anytime to Copy or Download code.js for Apps Script deployment (supports 12-column submission sync, rubric sheet storage, portal open/close enforcement, roster listing, and OTP emails).',
-          'Click Save Lab Settings, click Sync Students from Sheet to load your class roster, and click Copy Student Portal URL to share the pre-configured #/student link (carries repo URL, program mappings, open/close schedule, Google Sheet URL, and custom rubric).',
+          'Under 1. Repo & Sheet Setup, enter the default Student Lab GitHub Repository URL, optional Program-to-Repo mappings (e.g., MCA-BDA, MCA-GenAI), branch prefix toggle, optional Student Portal Opening & Closing Date/Time schedule (calendar + time), and Google Apps Script Web App URL.',
+          'Cross-PC Lab Synchronization (Recommended): Add VITE_APPS_SCRIPT_URL (your Apps Script /exec URL) in your GitHub Repository → Settings → Secrets and variables → Actions and re-deploy GitHub Pages. Every college lab computer will then connect to your Google Sheet automatically without relying on browser cache or URL parameters.',
+          'When you click Save Lab Settings, your GitHub Repository Link, Program mappings, branch prefix, and Open/Close schedule are stored in the Google Sheet (portal_settings tab) so students signing in on any computer automatically receive the Repository Link in Read-Only mode.',
+          'Expand Google Sheet Apps Script Code (code.js — students + submission + rubric + portal_settings + OTP) anytime to Copy or Download code.js for Apps Script deployment (re-deploy a New version after updating). Click Sync Students from Sheet to load your class roster, or Copy Student Portal URL to share a direct #/student link.',
         ],
       },
       {
@@ -127,14 +128,14 @@ const STUDENT_SECTIONS = [
       {
         title: 'Step 01 — Sign In to Student Lab Portal',
         items: [
-          'Open the #/student portal link shared by your faculty and enter your Official Email (e.g., 26SP217XXXX@student.hindustanuniv.ac.in) and Registration Number (no PIN required).',
-          'If your account is not listed in the Google Sheet students tab or faculty roster, contact your faculty.',
+          'Open the BCB52005 Industry Coding Standard with Web Script Automation CA2 Portal (#/student) on any college lab computer and enter your Official Email (e.g., 26SP217XXXX@student.hindustanuniv.ac.in) and Registration Number (no PIN required).',
+          'The portal automatically syncs your student profile, portal schedule, and faculty GitHub Repository Link from the configured Google Sheet (via VITE_APPS_SCRIPT_URL or shared link). If your account is not listed in the Google Sheet students tab, contact your faculty.',
         ],
       },
       {
         title: 'Step 02 — Verify Read-Only Mapping & Connect PAT',
         items: [
-          'Verify your auto-mapped, read-only Program / Department, Mapped Student Branch (stu-XX-...), and Faculty GitHub Repository Link.',
+          'Verify your auto-mapped, read-only Program / Department, Mapped Student Branch (stu-XX-...), and Faculty GitHub Repository Link (automatically loaded in Read-Only mode from the Google Sheet).',
           'Paste your GitHub PAT (kept in browser memory only; or leave blank for Local Sandbox mode) and click Connect PAT & Open Exercise Editor.',
         ],
       },
