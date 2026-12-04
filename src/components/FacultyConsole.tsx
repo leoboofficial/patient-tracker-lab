@@ -571,7 +571,7 @@ export const FacultyConsole: React.FC<Props> = ({
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
     const cleanedRepo = repoUrlInput.trim();
-    const cleanedScript = appsScriptInput.trim();
+    const cleanedScript = ENV_APPS_SCRIPT_URL || appsScriptInput.trim();
     const parsed = parseGitHubRepoUrl(cleanedRepo);
     const normalizedRepo = parsed
       ? `https://github.com/${parsed.owner}/${parsed.repo}`
@@ -683,7 +683,7 @@ export const FacultyConsole: React.FC<Props> = ({
     } else if (repoUrlInput.trim()) {
       params.set('repoUrl', repoUrlInput.trim());
     }
-    if (appsScriptInput.trim()) {
+    if (!ENV_APPS_SCRIPT_URL && appsScriptInput.trim()) {
       params.set('sheet', appsScriptInput.trim());
     }
     const cleanPmap: Record<string, string> = {};
@@ -1719,31 +1719,24 @@ export const FacultyConsole: React.FC<Props> = ({
                 </p>
               </div>
 
-              <div>
-                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                  <label className="block text-xs font-semibold text-slate-700" htmlFor="appsScriptUrl">
+              {!ENV_APPS_SCRIPT_URL && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700" htmlFor="appsScriptUrl">
                     Google Apps Script Web App URL (Optional)
                   </label>
-                  {ENV_APPS_SCRIPT_URL && (
-                    <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">
-                      Active via GitHub Secret (VITE_APPS_SCRIPT_URL)
-                    </span>
-                  )}
+                  <input
+                    id="appsScriptUrl"
+                    type="url"
+                    value={appsScriptInput}
+                    onChange={(e) => setAppsScriptInput(e.target.value)}
+                    placeholder="https://script.google.com/macros/s/.../exec"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    For cross-computer lab access without browser cache or URL parameters, store this /exec URL as GitHub Actions secret VITE_APPS_SCRIPT_URL (Repo Settings → Secrets and variables → Actions). Once set, this field is automatically hidden.
+                  </p>
                 </div>
-                <input
-                  id="appsScriptUrl"
-                  type="url"
-                  value={appsScriptInput}
-                  onChange={(e) => setAppsScriptInput(e.target.value)}
-                  placeholder="https://script.google.com/macros/s/.../exec"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-                />
-                <p className="mt-1 text-[11px] text-slate-500">
-                  {ENV_APPS_SCRIPT_URL
-                    ? 'Build-time environment variable VITE_APPS_SCRIPT_URL is configured — all student and faculty lab systems automatically synchronize with this Google Sheet without browser cache.'
-                    : 'For cross-computer lab access without browser cache or URL parameters, store this /exec URL as GitHub Actions secret VITE_APPS_SCRIPT_URL (Repo Settings → Secrets and variables → Actions).'}
-                </p>
-              </div>
+              )}
 
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">

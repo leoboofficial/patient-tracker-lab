@@ -101,6 +101,19 @@ const STUDENT_SECTIONS = [
         ],
       },
       {
+        title: 'Steps for Collaboration and Fork',
+        items: [
+          '1. Open your profile menu. Click your profile picture in the top-right corner of GitHub.',
+          '2. Go to your organizations. Click Your organizations (or Organizations) from the dropdown menu.',
+          '3. Select the organization. Look for the organization showing a pending invite and click its name to open its page.',
+          "4. Accept the invitation. Click Join (or Accept invitation) in the banner at the top of the organization page. GitHub will then load the organization's main page.",
+          '5. Open the repository. Click the Repositories tab on the organization page, then click the name of the repository you want to copy.',
+          '6. Start the fork. Click Fork in the top-right corner of the repository page (next to Watch and Star).',
+          '7. Select your personal account. On the "Create a new fork" page, click the Owner dropdown menu and choose your personal GitHub username so the copy is saved to your own account.',
+          '8. Create the fork. Keep the default repository name (or rename it if needed) and click the green Create fork button at the bottom.',
+        ],
+      },
+      {
         title: 'Step 2 — Open Fine-Grained Personal Access Tokens',
         items: [
           'Go to GitHub.com → Profile picture → Settings → Developer settings → Personal access tokens → Fine-grained tokens → mention any token name.',

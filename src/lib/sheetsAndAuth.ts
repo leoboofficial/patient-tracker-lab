@@ -206,7 +206,7 @@ export function loadLabSettings(): LabSettings {
       return {
         ...parsed,
         repoUrl: parsed.repoUrl || DEFAULT_PLACEHOLDER_REPO_URL,
-        appsScriptUrl: (parsed.appsScriptUrl || '').trim() || ENV_APPS_SCRIPT_URL,
+        appsScriptUrl: ENV_APPS_SCRIPT_URL || (parsed.appsScriptUrl || '').trim(),
       };
     }
   } catch {
@@ -223,7 +223,7 @@ export function saveLabSettings(settings: LabSettings): void {
     LAB_SETTINGS_KEY,
     JSON.stringify({
       ...settings,
-      appsScriptUrl: (settings.appsScriptUrl || '').trim() || ENV_APPS_SCRIPT_URL,
+      appsScriptUrl: ENV_APPS_SCRIPT_URL || (settings.appsScriptUrl || '').trim(),
     })
   );
 }

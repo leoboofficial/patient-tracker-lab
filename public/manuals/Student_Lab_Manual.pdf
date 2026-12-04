@@ -3,7 +3,7 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [6 0 R 8 0 R] /Count 2 >>
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R] /Count 3 >>
 endobj
 3 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
@@ -12,7 +12,7 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
 endobj
 5 0 obj
-<< /Length 5744 >>
+<< /Length 5620 >>
 stream
 BT /F2 15 Tf 0.06 0.46 0.43 rg 1 0 0 1 46 795.00 Tm (BCB52005 Lab Portal -- Student Lab Manual) Tj ET
 BT /F1 9.5 Tf 0.35 0.40 0.47 rg 1 0 0 1 46 770.25 Tm (BCB52005 Industry Coding Standard with Web Script Automation CA2 Portal -- Student Guide) Tj ET
@@ -20,108 +20,135 @@ BT /F2 11.5 Tf 0.06 0.10 0.16 rg 1 0 0 1 46 744.38 Tm (Part 1: Step 1 -- GitHub 
 BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 724.00 Tm (Step 1 -- Accept Collaboration Invite from Staff) Tj ET
 BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 707.50 Tm (- Go to GitHub -> Profile -> Organization \(or check your Email / GitHub Notification) Tj ET
 BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 694.00 Tm (  Bell\) -> accept the collaboration invite from your faculty/staff.) Tj ET
-BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 669.50 Tm (Step 2 -- Open Fine-Grained Personal Access Tokens) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 653.00 Tm (- Go to GitHub.com -> Profile picture -> Settings -> Developer settings -> Personal) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 639.50 Tm (  access tokens -> Fine-grained tokens -> mention any token name.) Tj ET
-BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 615.00 Tm (Step 3 -- Select Faculty Lab Repository Access) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 598.50 Tm (- Under Repository access -> select Only select repositories and choose your faculty's) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 585.00 Tm (  lab repository.) Tj ET
-BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 560.50 Tm (Step 4 -- Grant Permissions & Generate Token \(Plus Classic PAT Option\)) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 544.00 Tm (- Under Repository permissions -> choose Contents = Read and write, choose Pull requests) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 530.50 Tm (  = Read and write -> generate token \(copy the token link/value\).) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 515.00 Tm (- Classic PAT \(Recommended for Organization / Faculty Repositories\): Open GitHub) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 501.50 Tm (  Settings -> Developer settings -> Personal access tokens -> Tokens \(classic\) ->) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 488.00 Tm (  Generate new token \(classic\). Check the top-level repo scope \(generating a ghp_...) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 474.50 Tm (  token\) and paste it into the portal.) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 459.00 Tm (- Tip: Once your faculty has initialized the starter repository, a Classic PAT \(ghp_...) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 445.50 Tm (  with repo scope\) can also submit via automatic fork + cross-repository Pull Request) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 432.00 Tm (  even while waiting for collaborator access. \(An uninitialized 0-commit repo requires) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 418.50 Tm (  faculty initialization or accepted collaborator access first.\)) Tj ET
-BT /F2 11.5 Tf 0.06 0.10 0.16 rg 1 0 0 1 46 380.50 Tm (Part 2: Student Execution Flow \(#/student\)) Tj ET
-BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 360.12 Tm (Step 01 -- Sign In to Student Lab Portal) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 343.62 Tm (- Open the BCB52005 Industry Coding Standard with Web Script Automation CA2 Portal) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 330.12 Tm (  \(#/student\) on any college lab computer and enter your Official Email \(e.g.,) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 316.62 Tm (  26SP217XXXX@student.hindustanuniv.ac.in\) and Registration Number \(no PIN required\).) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 301.12 Tm (- The portal automatically syncs your student profile, portal schedule, and faculty) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 287.62 Tm (  GitHub Repository Link from the configured Google Sheet \(via VITE_APPS_SCRIPT_URL or) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 274.12 Tm (  shared link\). If your account is not listed in the Google Sheet students tab, contact) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 260.62 Tm (  your faculty.) Tj ET
-BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 236.12 Tm (Step 02 -- Verify Read-Only Mapping & Connect PAT) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 219.62 Tm (- Verify your auto-mapped, read-only Program / Department, Mapped Student Branch \(stu-) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 206.12 Tm (  XX-...\), and Faculty GitHub Repository Link \(automatically loaded in Read-Only mode) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 192.62 Tm (  from the Google Sheet\).) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 177.12 Tm (- Paste your GitHub PAT \(kept in browser memory only; or leave blank for Local Sandbox) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 163.62 Tm (  mode\) and click Connect PAT & Open Exercise Editor.) Tj ET
-BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 139.12 Tm (Step 03 -- Code Assigned Exercise, Save Code Draft & Update CONTRIBUTORS.txt) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 122.62 Tm (- Write your HTML5/CSS3/JS code in the Step 1 editor tab \(copy/paste is disabled; check) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 109.12 Tm (  the read-only shared/storage.js tab and Form Elements & Field Guide panel for data) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 95.62 Tm (  keys and fields\).) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 80.12 Tm (- Click Save Code \(or press Ctrl+S / Cmd+S\) anytime to save your current code,) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 66.62 Tm (  CONTRIBUTORS.txt, and commit summary to browser storage \(also auto-saved on sign-out) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 669.50 Tm (Steps for Collaboration and Fork) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 653.00 Tm (1. Open your profile menu. Click your profile picture in the top-right corner of GitHub.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 637.50 Tm (2. Go to your organizations. Click Your organizations \(or Organizations\) from the) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 624.00 Tm (   dropdown menu.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 608.50 Tm (3. Select the organization. Look for the organization showing a pending invite and click) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 595.00 Tm (   its name to open its page.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 579.50 Tm (4. Accept the invitation. Click Join \(or Accept invitation\) in the banner at the top of) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 566.00 Tm (   the organization page. GitHub will then load the organization's main page.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 550.50 Tm (5. Open the repository. Click the Repositories tab on the organization page, then click) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 537.00 Tm (   the name of the repository you want to copy.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 521.50 Tm (6. Start the fork. Click Fork in the top-right corner of the repository page \(next to) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 508.00 Tm (   Watch and Star\).) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 492.50 Tm (7. Select your personal account. On the "Create a new fork" page, click the Owner) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 479.00 Tm (   dropdown menu and choose your personal GitHub username so the copy is saved to your) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 465.50 Tm (   own account.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 450.00 Tm (8. Create the fork. Keep the default repository name \(or rename it if needed\) and click) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 436.50 Tm (   the green Create fork button at the bottom.) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 412.00 Tm (Step 2 -- Open Fine-Grained Personal Access Tokens) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 395.50 Tm (- Go to GitHub.com -> Profile picture -> Settings -> Developer settings -> Personal) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 382.00 Tm (  access tokens -> Fine-grained tokens -> mention any token name.) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 357.50 Tm (Step 3 -- Select Faculty Lab Repository Access) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 341.00 Tm (- Under Repository access -> select Only select repositories and choose your faculty's) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 327.50 Tm (  lab repository.) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 303.00 Tm (Step 4 -- Grant Permissions & Generate Token \(Plus Classic PAT Option\)) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 286.50 Tm (- Under Repository permissions -> choose Contents = Read and write, choose Pull requests) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 273.00 Tm (  = Read and write -> generate token \(copy the token link/value\).) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 257.50 Tm (- Classic PAT \(Recommended for Organization / Faculty Repositories\): Open GitHub) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 244.00 Tm (  Settings -> Developer settings -> Personal access tokens -> Tokens \(classic\) ->) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 230.50 Tm (  Generate new token \(classic\). Check the top-level repo scope \(generating a ghp_...) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 217.00 Tm (  token\) and paste it into the portal.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 201.50 Tm (- Tip: Once your faculty has initialized the starter repository, a Classic PAT \(ghp_...) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 188.00 Tm (  with repo scope\) can also submit via automatic fork + cross-repository Pull Request) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 174.50 Tm (  even while waiting for collaborator access. \(An uninitialized 0-commit repo requires) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 161.00 Tm (  faculty initialization or accepted collaborator access first.\)) Tj ET
+BT /F2 11.5 Tf 0.06 0.10 0.16 rg 1 0 0 1 46 123.00 Tm (Part 2: Student Execution Flow \(#/student\)) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 102.62 Tm (Step 01 -- Sign In to Student Lab Portal) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 86.12 Tm (- Open the BCB52005 Industry Coding Standard with Web Script Automation CA2 Portal) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 72.62 Tm (  \(#/student\) on any college lab computer and enter your Official Email \(e.g.,) Tj ET
 endstream
 endobj
 6 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
 endobj
 7 0 obj
-<< /Length 4874 >>
+<< /Length 6325 >>
 stream
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 795.00 Tm (  or tab close\) so you can resume right where you left off after logging back in.) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 779.50 Tm (- In Step 2 below the editor, enter your Roll Number / RegNo and click Add Roll No to) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 766.00 Tm (  CONTRIBUTORS.txt.) Tj ET
-BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 741.50 Tm (Step 04 -- Test & Verify Output in Local Sandbox \(Step 3\)) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 725.00 Tm (- Choose the required Role in Live Output \(Admin / Clerk / Doctor / Patient\) and click) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 711.50 Tm (  Run & Verify in Local Sandbox to preview and verify your page before pushing.) Tj ET
-BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 687.00 Tm (Step 05 -- Auto Git Push & Open PR \(Step 4\)) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 670.50 Tm (- The conventional commit prefix \(feat:, fix:, or style:\) is auto-selected and read-only) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 657.00 Tm (  based on your branch and status.) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 641.50 Tm (- Enter a short commit summary and click Auto Git Push & Open PR -> your module branch.) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 628.00 Tm (  The portal re-checks collaborator access, pushes your assigned file +) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 614.50 Tm (  CONTRIBUTORS.txt, opens/updates your Pull Request, and syncs to the Faculty Google) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 601.00 Tm (  Sheet.) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 585.50 Tm (- If your PAT is read-only and the faculty repository is not initialized yet, your code) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 572.00 Tm (  draft and submission are auto-saved and you can click Save Backup to Faculty Sheet) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 558.50 Tm (  while waiting for faculty initialization or collaborator invite acceptance.) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 543.00 Tm (- If your faculty set an Opening and Closing Date/Time schedule, code editing, Save) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 529.50 Tm (  Code, GitHub push/PR, and saving to the Faculty Google Sheet are only active within) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 516.00 Tm (  that timeframe \(outside the window, the editor becomes read-only while evaluated PDF) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 502.50 Tm (  reports remain viewable\).) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 487.00 Tm (- If a remote conflict is detected, use the side-by-side Conflict Resolver \(Use My) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 473.50 Tm (  Version & Push, Keep Remote Version, or Merge Both Lines\).) Tj ET
-BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 449.00 Tm (Step 06 -- Print Hard-Copy Lab Record PDF \(Locked Until Evaluated\)) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 432.50 Tm (- Inside the Exercise Editor workspace \(after connecting your PAT\), Generate PDF Report) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 419.00 Tm (  starts read-only/locked \(Awaiting Evaluation\) and unlocks automatically once faculty) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 405.50 Tm (  grades and marks your submission Evaluated \(click Check Status to refresh\).) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 390.00 Tm (- Once enabled, click Generate PDF Report \(or View & Print Lab Record PDF\) -> Print /) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 376.50 Tm (  Save as PDF. Your PDF includes the official Hindustan Institute of Technology &) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 363.00 Tm (  Science Front Page \(BCB52005 Continuous Assessment-2\), source code, live output) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 349.50 Tm (  verification, rubric marks breakdown, faculty remarks, and verification signature) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 336.00 Tm (  block.) Tj ET
-BT /F2 11.5 Tf 0.06 0.10 0.16 rg 1 0 0 1 46 298.00 Tm (50-Mark Practical Rubric Reference) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 277.62 Tm (1. Git Repository Initialization & .gitignore  [5 marks]) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 263.12 Tm (2. Meaningful Conventional Commits \(feat/fix/style\)  [10 marks]) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 248.62 Tm (3. Module Branching & Conflict Resolution  [10 marks]) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 234.12 Tm (4. Pull Request & Peer Code Review  [10 marks]) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 219.62 Tm (5. GitHub Actions CI/CD Validation  [5 marks]) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 205.12 Tm (6. Working HTML5/CSS3/JS Output & Viva  [10 marks]) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 795.00 Tm (  26SP217XXXX@student.hindustanuniv.ac.in\) and Registration Number \(no PIN required\).) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 779.50 Tm (- The portal automatically syncs your student profile, portal schedule, and faculty) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 766.00 Tm (  GitHub Repository Link from the configured Google Sheet \(via VITE_APPS_SCRIPT_URL or) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 752.50 Tm (  shared link\). If your account is not listed in the Google Sheet students tab, contact) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 739.00 Tm (  your faculty.) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 714.50 Tm (Step 02 -- Verify Read-Only Mapping & Connect PAT) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 698.00 Tm (- Verify your auto-mapped, read-only Program / Department, Mapped Student Branch \(stu-) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 684.50 Tm (  XX-...\), and Faculty GitHub Repository Link \(automatically loaded in Read-Only mode) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 671.00 Tm (  from the Google Sheet\).) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 655.50 Tm (- Paste your GitHub PAT \(kept in browser memory only; or leave blank for Local Sandbox) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 642.00 Tm (  mode\) and click Connect PAT & Open Exercise Editor.) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 617.50 Tm (Step 03 -- Code Assigned Exercise, Save Code Draft & Update CONTRIBUTORS.txt) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 601.00 Tm (- Write your HTML5/CSS3/JS code in the Step 1 editor tab \(copy/paste is disabled; check) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 587.50 Tm (  the read-only shared/storage.js tab and Form Elements & Field Guide panel for data) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 574.00 Tm (  keys and fields\).) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 558.50 Tm (- Click Save Code \(or press Ctrl+S / Cmd+S\) anytime to save your current code,) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 545.00 Tm (  CONTRIBUTORS.txt, and commit summary to browser storage \(also auto-saved on sign-out) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 531.50 Tm (  or tab close\) so you can resume right where you left off after logging back in.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 516.00 Tm (- In Step 2 below the editor, enter your Roll Number / RegNo and click Add Roll No to) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 502.50 Tm (  CONTRIBUTORS.txt.) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 478.00 Tm (Step 04 -- Test & Verify Output in Local Sandbox \(Step 3\)) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 461.50 Tm (- Choose the required Role in Live Output \(Admin / Clerk / Doctor / Patient\) and click) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 448.00 Tm (  Run & Verify in Local Sandbox to preview and verify your page before pushing.) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 423.50 Tm (Step 05 -- Auto Git Push & Open PR \(Step 4\)) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 407.00 Tm (- The conventional commit prefix \(feat:, fix:, or style:\) is auto-selected and read-only) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 393.50 Tm (  based on your branch and status.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 378.00 Tm (- Enter a short commit summary and click Auto Git Push & Open PR -> your module branch.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 364.50 Tm (  The portal re-checks collaborator access, pushes your assigned file +) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 351.00 Tm (  CONTRIBUTORS.txt, opens/updates your Pull Request, and syncs to the Faculty Google) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 337.50 Tm (  Sheet.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 322.00 Tm (- If your PAT is read-only and the faculty repository is not initialized yet, your code) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 308.50 Tm (  draft and submission are auto-saved and you can click Save Backup to Faculty Sheet) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 295.00 Tm (  while waiting for faculty initialization or collaborator invite acceptance.) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 279.50 Tm (- If your faculty set an Opening and Closing Date/Time schedule, code editing, Save) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 266.00 Tm (  Code, GitHub push/PR, and saving to the Faculty Google Sheet are only active within) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 252.50 Tm (  that timeframe \(outside the window, the editor becomes read-only while evaluated PDF) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 239.00 Tm (  reports remain viewable\).) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 223.50 Tm (- If a remote conflict is detected, use the side-by-side Conflict Resolver \(Use My) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 210.00 Tm (  Version & Push, Keep Remote Version, or Merge Both Lines\).) Tj ET
+BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 185.50 Tm (Step 06 -- Print Hard-Copy Lab Record PDF \(Locked Until Evaluated\)) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 169.00 Tm (- Inside the Exercise Editor workspace \(after connecting your PAT\), Generate PDF Report) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 155.50 Tm (  starts read-only/locked \(Awaiting Evaluation\) and unlocks automatically once faculty) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 142.00 Tm (  grades and marks your submission Evaluated \(click Check Status to refresh\).) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 126.50 Tm (- Once enabled, click Generate PDF Report \(or View & Print Lab Record PDF\) -> Print /) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 113.00 Tm (  Save as PDF. Your PDF includes the official Hindustan Institute of Technology &) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 99.50 Tm (  Science Front Page \(BCB52005 Continuous Assessment-2\), source code, live output) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 86.00 Tm (  verification, rubric marks breakdown, faculty remarks, and verification signature) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 72.50 Tm (  block.) Tj ET
 endstream
 endobj
 8 0 obj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
 endobj
+9 0 obj
+<< /Length 783 >>
+stream
+BT /F2 11.5 Tf 0.06 0.10 0.16 rg 1 0 0 1 46 772.50 Tm (50-Mark Practical Rubric Reference) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 752.12 Tm (1. Git Repository Initialization & .gitignore  [5 marks]) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 737.62 Tm (2. Meaningful Conventional Commits \(feat/fix/style\)  [10 marks]) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 723.12 Tm (3. Module Branching & Conflict Resolution  [10 marks]) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 708.62 Tm (4. Pull Request & Peer Code Review  [10 marks]) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 694.12 Tm (5. GitHub Actions CI/CD Validation  [5 marks]) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 679.62 Tm (6. Working HTML5/CSS3/JS Output & Viva  [10 marks]) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 9 0 R >>
+endobj
 xref
-0 9
+0 11
 0000000000 65535 f 
 0000000009 00000 n 
 0000000058 00000 n 
-0000000121 00000 n 
-0000000191 00000 n 
-0000000266 00000 n 
-0000006062 00000 n 
-0000006204 00000 n 
-0000011130 00000 n 
+0000000128 00000 n 
+0000000198 00000 n 
+0000000273 00000 n 
+0000005945 00000 n 
+0000006087 00000 n 
+0000012464 00000 n 
+0000012606 00000 n 
+0000013440 00000 n 
 trailer
-<< /Size 9 /Root 1 0 R >>
+<< /Size 11 /Root 1 0 R >>
 startxref
-11272
+13583
 %%EOF
