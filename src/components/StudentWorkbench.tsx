@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Clock,
   FileCode2,
+  FileSpreadsheet,
   FileText,
   FolderGit2,
   GitBranch,
@@ -219,6 +220,7 @@ export const StudentWorkbench: React.FC<Props> = ({
   const [evalRefreshBusy, setEvalRefreshBusy] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
+  const [sheetSaveBusy, setSheetSaveBusy] = useState(false);
   const [labSettingsState, setLabSettingsState] = useState<LabSettings>(() => loadLabSettings());
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
@@ -462,6 +464,7 @@ export const StudentWorkbench: React.FC<Props> = ({
       const refFiles = await loadAllReferenceFiles();
       setStorageRefCode(refFiles['shared/storage.js'] || '');
       const fallbackStarter =
+        student.customStarterCode ||
         taskMeta?.starterCode ||
         loadAssignments().find((a) => a.filePath === student.filePath)?.starterCode ||
         '';
@@ -470,6 +473,58 @@ export const StudentWorkbench: React.FC<Props> = ({
       const token = studentTokenInput.trim() || githubConfig?.token || '';
 
       const savedDraft = readStudentDraft(student.regNo, student.filePath);
+      const latestSubmissions = loadSubmissions();
+      const matchedSheetSub =
+        latestSubmissions.find(
+          (s) =>
+            s.regNo.toUpperCase() === student.regNo.toUpperCase() &&
+            (s.filePath === student.filePath || s.exerciseTitle === student.exerciseTitle) &&
+            Boolean(s.sourceCode && s.sourceCode.trim())
+        ) || null;
+
+      const pickRestoredCode = (
+        baseCode: string
+      ): { code: string; source: 'none' | 'local' | 'sheet'; savedAtIso: string | null } => {
+        const hasLocal = Boolean(
+          savedDraft && savedDraft.code.trim() && savedDraft.code !== baseCode
+        );
+        const hasSheet = Boolean(
+          matchedSheetSub?.sourceCode &&
+            matchedSheetSub.sourceCode.trim() &&
+            matchedSheetSub.sourceCode !== baseCode
+        );
+        if (hasLocal && hasSheet && savedDraft && matchedSheetSub) {
+          const localMs = Date.parse(savedDraft.savedAt || '0') || 0;
+          const sheetMs = Date.parse(matchedSheetSub.timestamp || '0') || 0;
+          if (sheetMs > localMs) {
+            return {
+              code: matchedSheetSub.sourceCode,
+              source: 'sheet',
+              savedAtIso: matchedSheetSub.timestamp || null,
+            };
+          }
+          return {
+            code: savedDraft.code,
+            source: 'local',
+            savedAtIso: savedDraft.savedAt || null,
+          };
+        }
+        if (hasLocal && savedDraft) {
+          return {
+            code: savedDraft.code,
+            source: 'local',
+            savedAtIso: savedDraft.savedAt || null,
+          };
+        }
+        if (hasSheet && matchedSheetSub) {
+          return {
+            code: matchedSheetSub.sourceCode,
+            source: 'sheet',
+            savedAtIso: matchedSheetSub.timestamp || null,
+          };
+        }
+        return { code: baseCode, source: 'none', savedAtIso: null };
+      };
 
       if (parsed && token) {
         const activeCfg: GitHubConfig = {
@@ -502,24 +557,22 @@ export const StudentWorkbench: React.FC<Props> = ({
             ]);
 
         const baseCode = remoteAssigned?.content ?? fallbackStarter;
-        const shouldRestoreDraft = Boolean(
-          savedDraft && savedDraft.code.trim() && savedDraft.code !== baseCode
-        );
+        const restored = pickRestoredCode(baseCode);
 
         setRepoFiles(refFiles);
-        setAssignedCode(shouldRestoreDraft && savedDraft ? savedDraft.code : baseCode);
+        setAssignedCode(restored.code);
         setClonedFileSha(remoteAssigned?.sha || '');
         setContributorsText(
-          shouldRestoreDraft && savedDraft?.contributorsText
+          restored.source === 'local' && savedDraft?.contributorsText
             ? savedDraft.contributorsText
             : remoteContrib?.content ?? '# Patient Tracker Student Contributors\n'
         );
-        if (shouldRestoreDraft && savedDraft?.commitSummary) {
+        if (restored.source === 'local' && savedDraft?.commitSummary) {
           setCommitSummary(savedDraft.commitSummary);
         }
         setLastSavedAt(
-          shouldRestoreDraft && savedDraft?.savedAt
-            ? new Date(savedDraft.savedAt).toLocaleTimeString([], {
+          restored.savedAtIso
+            ? new Date(restored.savedAtIso).toLocaleTimeString([], {
                 hour: '2-digit',
                 minute: '2-digit',
                 second: '2-digit',
@@ -542,19 +595,25 @@ export const StudentWorkbench: React.FC<Props> = ({
         } else {
           setSubmissions(loadSubmissions());
         }
+        const restoreNote =
+          restored.source === 'sheet'
+            ? ' (resumed your code saved in Google Sheet)'
+            : restored.source === 'local'
+              ? ' (resumed your saved local code draft)'
+              : '';
         setBanner(
           lacksWrite
             ? {
                 type: 'error',
                 text: isRepoEmpty
-                  ? `${parsed.owner}/${parsed.repo} currently has 0 commits (empty repository) and your GitHub account (@${repoMeta.authenticatedUser || 'user'}) is in read-only mode. Ask faculty to initialize the repo or send/accept a Collaborator invite before pushing. You can still code, test in Local Sandbox, and save a backup to the Faculty Sheet.`
-                  : `${repoMeta.diagnosticMessage} You can still code & test in Local Sandbox.`,
+                  ? `${parsed.owner}/${parsed.repo} currently has 0 commits (empty repository) and your GitHub account (@${repoMeta.authenticatedUser || 'user'}) is in read-only mode. Ask faculty to initialize the repo or send/accept a Collaborator invite before pushing. You can still code, test in Local Sandbox, and save your code to Google Sheet.`
+                  : `${repoMeta.diagnosticMessage} You can still code, test in Local Sandbox, and save your code to Google Sheet.`,
               }
             : {
                 type: isRepoEmpty ? 'info' : 'success',
                 text: isRepoEmpty
-                  ? `Connected to ${parsed.owner}/${parsed.repo}. Repository has no starter commits yet, so the starter template for ${student.filePath} was loaded${shouldRestoreDraft ? ' (resumed your saved local code draft)' : ''}.`
-                  : `Connected to ${parsed.owner}/${parsed.repo} (${sourceBranch}) and loaded ${student.filePath}${shouldRestoreDraft ? ' (resumed your saved local code draft)' : ''}.`,
+                  ? `Connected to ${parsed.owner}/${parsed.repo}. Repository has no starter commits yet, so the starter template for ${student.filePath} was loaded${restoreNote}.`
+                  : `Connected to ${parsed.owner}/${parsed.repo} (${sourceBranch}) and loaded ${student.filePath}${restoreNote}.`,
               }
         );
       } else {
@@ -573,23 +632,21 @@ export const StudentWorkbench: React.FC<Props> = ({
         const branchTree = state.branches[sourceBranch] || state.branches.main || refFiles;
 
         const baseCode = branchTree[student.filePath] ?? fallbackStarter;
-        const shouldRestoreDraft = Boolean(
-          savedDraft && savedDraft.code.trim() && savedDraft.code !== baseCode
-        );
+        const restored = pickRestoredCode(baseCode);
 
         setRepoFiles({ ...refFiles, ...branchTree });
-        setAssignedCode(shouldRestoreDraft && savedDraft ? savedDraft.code : baseCode);
+        setAssignedCode(restored.code);
         setContributorsText(
-          shouldRestoreDraft && savedDraft?.contributorsText
+          restored.source === 'local' && savedDraft?.contributorsText
             ? savedDraft.contributorsText
             : branchTree['CONTRIBUTORS.txt'] ?? '# Patient Tracker Student Contributors\n'
         );
-        if (shouldRestoreDraft && savedDraft?.commitSummary) {
+        if (restored.source === 'local' && savedDraft?.commitSummary) {
           setCommitSummary(savedDraft.commitSummary);
         }
         setLastSavedAt(
-          shouldRestoreDraft && savedDraft?.savedAt
-            ? new Date(savedDraft.savedAt).toLocaleTimeString([], {
+          restored.savedAtIso
+            ? new Date(restored.savedAtIso).toLocaleTimeString([], {
                 hour: '2-digit',
                 minute: '2-digit',
                 second: '2-digit',
@@ -612,9 +669,15 @@ export const StudentWorkbench: React.FC<Props> = ({
         } else {
           setSubmissions(loadSubmissions());
         }
+        const restoreNote =
+          restored.source === 'sheet'
+            ? ' and resumed your code saved in Google Sheet'
+            : restored.source === 'local'
+              ? ' and resumed your saved local code draft'
+              : '';
         setBanner({
           type: 'info',
-          text: `Cloned repository in Local Lab mode (${sourceBranch})${shouldRestoreDraft ? ' and resumed your saved local code draft' : ''}. Connect a GitHub token anytime to push to github.com.`,
+          text: `Cloned repository in Local Lab mode (${sourceBranch})${restoreNote}. You can save your code to Google Sheet anytime or connect a GitHub PAT to push to github.com.`,
         });
       }
     } catch (err) {
@@ -1014,10 +1077,18 @@ export const StudentWorkbench: React.FC<Props> = ({
     }
   }
 
-  async function handleSubmitBackupToSheet() {
+  async function handleSaveCurrentCodeToSheet() {
     if (!student) return;
-    setBusy(true);
+    setSheetSaveBusy(true);
     try {
+      const nowIso = new Date().toISOString();
+      writeStudentDraft(student.regNo, student.filePath, {
+        code: assignedCode,
+        contributorsText,
+        commitSummary,
+        savedAt: nowIso,
+      });
+
       const sheetRes = await saveSubmissionRecord(assignedCode);
       if (sheetRes.reason === 'window_closed') {
         setBanner({
@@ -1026,14 +1097,35 @@ export const StudentWorkbench: React.FC<Props> = ({
         });
         return;
       }
-      setBanner({
-        type: 'success',
-        text: sheetRes.syncedToSheet
-          ? `Saved ${student.filePath} backup to Google Sheet & Local Evaluator. Once your GitHub Classic PAT / Collaborator access is ready, push it to GitHub.`
-          : `Saved ${student.filePath} backup locally in this browser. Once your GitHub Classic PAT / Collaborator access is ready, push it to GitHub.`,
-      });
+
+      setLastSavedAt(
+        new Date(nowIso).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        })
+      );
+      setJustSaved(true);
+      setTimeout(() => setJustSaved(false), 1800);
+
+      if (sheetRes.syncedToSheet) {
+        setBanner({
+          type: 'success',
+          text: `Saved current code for ${student.filePath} to Google Sheet & Local Evaluator. You can resume across lab systems or push to GitHub anytime before closing time.`,
+        });
+      } else if (sheetRes.reason === 'no_url') {
+        setBanner({
+          type: 'info',
+          text: `Saved ${student.filePath} in this browser's Local Evaluator (no Google Apps Script URL is connected yet to sync with Google Sheet).`,
+        });
+      } else {
+        setBanner({
+          type: 'error',
+          text: `Saved ${student.filePath} locally in this browser, but syncing to Google Sheet failed. Verify the Apps Script Web App deployment and try again.`,
+        });
+      }
     } finally {
-      setBusy(false);
+      setSheetSaveBusy(false);
     }
   }
 
@@ -1585,7 +1677,8 @@ export const StudentWorkbench: React.FC<Props> = ({
           <section className="rounded-xl border border-slate-200 bg-white p-6 lg:col-span-7">
             <FormFieldGuidePanel
               rollNo={student.rollNo}
-              exerciseTitle={`Ex ${String(student.rollNo).padStart(2, '0')} · ${student.filePath}`}
+              exerciseTitle={`${student.name} (${student.regNo}) · ${student.filePath}`}
+              customGuides={student.fieldSpecs}
             />
           </section>
         </div>
@@ -1696,40 +1789,68 @@ export const StudentWorkbench: React.FC<Props> = ({
           </div>
         </div>
 
-        {taskMeta && (
-          <div className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-600">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <strong className="text-slate-900">Instructions:</strong> {taskMeta.summary} —{' '}
-                <span className="text-slate-500">{taskMeta.validationHint}</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="font-mono text-slate-500">
-                  Store: {taskMeta.jsonStore} ({taskMeta.jsonKeys.join(', ')})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowFieldGuide((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100"
-                >
-                  <TableProperties className="h-3.5 w-3.5" />
-                  <span>{showFieldGuide ? 'Hide Field Spec' : 'Form Elements & Field Guide'}</span>
-                  {showFieldGuide ? (
-                    <ChevronUp className="h-3 w-3" />
-                  ) : (
-                    <ChevronDown className="h-3 w-3" />
-                  )}
-                </button>
-              </div>
-            </div>
+        {(() => {
+          const effectiveSummary =
+            student.customSummary || taskMeta?.summary || student.exerciseTitle;
+          const effectiveValidationHint =
+            student.customValidationHint ||
+            taskMeta?.validationHint ||
+            'Use getData() / saveData() in shared/storage.js and follow the Form Field Specification below.';
+          const effectiveJsonStore =
+            student.customJsonStore ||
+            student.fieldSpecs?.[0]?.jsonStore ||
+            taskMeta?.jsonStore ||
+            '';
+          const effectiveJsonKeys =
+            student.customJsonKeys && student.customJsonKeys.length > 0
+              ? student.customJsonKeys
+              : student.fieldSpecs && student.fieldSpecs.length > 0
+                ? student.fieldSpecs.flatMap((g) => g.fields.map((f) => f.jsonKeyOrId))
+                : taskMeta?.jsonKeys || [];
 
-            {showFieldGuide && (
-              <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-                <FormFieldGuidePanel rollNo={student.rollNo} compact />
+          return (
+            <div className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-600">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <strong className="text-slate-900">Instructions:</strong> {effectiveSummary} —{' '}
+                  <span className="text-slate-500">{effectiveValidationHint}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  {effectiveJsonStore && (
+                    <span className="font-mono text-slate-500">
+                      Store: {effectiveJsonStore}
+                      {effectiveJsonKeys.length > 0 ? ` (${effectiveJsonKeys.join(', ')})` : ''}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowFieldGuide((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100"
+                  >
+                    <TableProperties className="h-3.5 w-3.5" />
+                    <span>{showFieldGuide ? 'Hide Field Spec' : 'Form Elements & Field Guide'}</span>
+                    {showFieldGuide ? (
+                      <ChevronUp className="h-3 w-3" />
+                    ) : (
+                      <ChevronDown className="h-3 w-3" />
+                    )}
+                  </button>
+                </div>
               </div>
-            )}
-          </div>
-        )}
+
+              {showFieldGuide && (
+                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                  <FormFieldGuidePanel
+                    rollNo={student.rollNo}
+                    exerciseTitle={`${student.name} (${student.regNo}) · ${student.filePath}`}
+                    customGuides={student.fieldSpecs}
+                    compact
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {portalWindow.hasSchedule && (
           <div
@@ -1872,7 +1993,7 @@ export const StudentWorkbench: React.FC<Props> = ({
                     className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                       justSaved
                         ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                        : 'border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
                     {justSaved ? (
@@ -1884,10 +2005,23 @@ export const StudentWorkbench: React.FC<Props> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={isPortalLocked || sheetSaveBusy || busy}
+                    onClick={handleSaveCurrentCodeToSheet}
+                    className="inline-flex items-center gap-1 rounded-md border border-teal-300 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <FileSpreadsheet className="h-3 w-3" />
+                    {sheetSaveBusy ? 'Saving to Sheet...' : 'Save to Google Sheet'}
+                  </button>
+                  <button
+                    type="button"
                     disabled={isPortalLocked}
                     onClick={() => {
                       if (isPortalLocked) return;
-                      const starter = taskMeta?.starterCode || '';
+                      const starter =
+                        student.customStarterCode ||
+                        taskMeta?.starterCode ||
+                        loadAssignments().find((a) => a.filePath === student.filePath)?.starterCode ||
+                        '';
                       setAssignedCode(starter);
                       setSandboxTested(false);
                       setLastSavedAt(null);
@@ -2098,16 +2232,21 @@ export const StudentWorkbench: React.FC<Props> = ({
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  {pushPermissionBlocked && hasContribEntry && sandboxTested && (
-                    <button
-                      type="button"
-                      disabled={busy || isPortalLocked}
-                      onClick={handleSubmitBackupToSheet}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Save Backup to Faculty Sheet
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    disabled={busy || sheetSaveBusy || isPortalLocked}
+                    onClick={handleSaveCurrentCodeToSheet}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                      pushPermissionBlocked
+                        ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                        : 'border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100'
+                    }`}
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5" />
+                    {sheetSaveBusy
+                      ? 'Saving to Google Sheet...'
+                      : 'Save Code to Google Sheet'}
+                  </button>
                 </div>
 
                 <button

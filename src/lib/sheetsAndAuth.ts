@@ -1,4 +1,5 @@
-import { ModuleBranch, TASKS_54 } from '@/src/data/tasks54';
+import { TASKS_54 } from '@/src/data/tasks54';
+import { ExerciseFormGuide } from '@/src/data/formFieldSpecs';
 import {
   GitHubBranchInfo,
   GitHubConfig,
@@ -13,9 +14,15 @@ export interface StudentRecord {
   department: string;
   rollNo: number;
   exerciseTitle: string;
-  moduleBranch: ModuleBranch;
+  moduleBranch: string;
   branchName: string;
   filePath: string;
+  customSummary?: string;
+  customValidationHint?: string;
+  customJsonStore?: string;
+  customJsonKeys?: string[];
+  customStarterCode?: string;
+  fieldSpecs?: ExerciseFormGuide[];
 }
 
 export interface RubricCriterion {
@@ -366,13 +373,16 @@ export function resolveStudentBranchName(
   settings?: LabSettings
 ): string {
   const s = settings || loadLabSettings();
-  const cleanBase = baseBranch.includes('/')
-    ? baseBranch.split('/').pop() || baseBranch
-    : baseBranch;
-  if (s.prefixBranchWithProgram && program.trim()) {
-    return `${toProgramSlug(program)}/${cleanBase}`;
+  const clean = baseBranch.trim();
+  const progPrefix = program.trim() ? `${toProgramSlug(program)}/` : '';
+  const stripped =
+    progPrefix && clean.toLowerCase().startsWith(progPrefix.toLowerCase())
+      ? clean.slice(progPrefix.length)
+      : clean;
+  if (s.prefixBranchWithProgram && progPrefix) {
+    return `${progPrefix}${stripped}`;
   }
-  return cleanBase;
+  return stripped;
 }
 
 export function buildDefaultStudentRoster(): StudentRecord[] {
@@ -449,6 +459,82 @@ export function saveSubmissions(list: SubmissionRecord[]): void {
   localStorage.setItem(SUBMISSIONS_KEY, JSON.stringify(list));
 }
 
+function parseFieldSpecsJson(raw: unknown): ExerciseFormGuide[] | undefined {
+  if (!raw) return undefined;
+  if (Array.isArray(raw)) {
+    return raw.length > 0 ? (raw as ExerciseFormGuide[]) : undefined;
+  }
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map((g, gi) => ({
+        id: String(g?.id || `form_${gi + 1}`),
+        sectionTitle: String(g?.sectionTitle || `Form ${gi + 1}`),
+        screenFiles: String(g?.screenFiles || ''),
+        jsonStore: String(g?.jsonStore || 'records'),
+        fields: Array.isArray(g?.fields)
+          ? g.fields.map((f: Record<string, unknown>) => ({
+              fieldLabel: String(f?.fieldLabel || ''),
+              jsonKeyOrId: String(f?.jsonKeyOrId || ''),
+              htmlElement: String(f?.htmlElement || '<input type="text">'),
+              validationRule: String(f?.validationRule || ''),
+            }))
+          : [],
+      }));
+    }
+  } catch {
+    // ignore malformed field specs JSON
+  }
+  return undefined;
+}
+
+interface ParsedSummaryHint {
+  summary?: string;
+  validationHint?: string;
+  jsonStore?: string;
+  jsonKeys?: string[];
+}
+
+function parseSummaryHint(raw: unknown): ParsedSummaryHint {
+  if (!raw || typeof raw !== 'string') return {};
+  const trimmed = raw.trim();
+  if (!trimmed) return {};
+  if (trimmed.startsWith('{')) {
+    try {
+      const obj = JSON.parse(trimmed) as Record<string, unknown>;
+      return {
+        summary: typeof obj.summary === 'string' ? obj.summary : undefined,
+        validationHint: typeof obj.validationHint === 'string' ? obj.validationHint : undefined,
+        jsonStore: typeof obj.jsonStore === 'string' ? obj.jsonStore : undefined,
+        jsonKeys: Array.isArray(obj.jsonKeys)
+          ? obj.jsonKeys.map((k) => String(k)).filter(Boolean)
+          : undefined,
+      };
+    } catch {
+      // treat as plain summary text
+    }
+  }
+  return { summary: trimmed };
+}
+
+function serializeSummaryHint(stu: StudentRecord): string {
+  if (
+    !stu.customSummary &&
+    !stu.customValidationHint &&
+    !stu.customJsonStore &&
+    (!stu.customJsonKeys || stu.customJsonKeys.length === 0)
+  ) {
+    return '';
+  }
+  return JSON.stringify({
+    summary: stu.customSummary || '',
+    validationHint: stu.customValidationHint || '',
+    jsonStore: stu.customJsonStore || '',
+    jsonKeys: stu.customJsonKeys || [],
+  });
+}
+
 export async function verifyStudentWithSheetOrLocal(
   email: string,
   regNo: string,
@@ -473,12 +559,19 @@ export async function verifyStudentWithSheetOrLocal(
             Name?: string;
             Department?: string;
             RollNo?: number;
+            ExerciseTitle?: string;
+            FilePath?: string;
+            ModuleBranch?: string;
+            BranchName?: string;
+            StarterCode?: string;
+            SummaryHint?: string;
+            FieldSpecsJson?: string;
           };
         };
         if (!data.found || !data.student) {
           return null;
         }
-        // Merge with faculty's mapped exercise/branch if present in local roster
+        // Merge with faculty's mapped exercise/branch if present in Sheet or local roster
         const mapped = localRoster.find(
           (s) =>
             s.email.toLowerCase() === cleanEmail ||
@@ -492,17 +585,38 @@ export async function verifyStudentWithSheetOrLocal(
         const resolvedDepartment =
           data.student.Department || mapped?.department || 'MCA';
         const settings = loadLabSettings();
-        const baseBranch = mapped?.branchName || fallbackTask.branchName;
+        const sheetExerciseTitle = String(data.student.ExerciseTitle || '').trim();
+        const sheetFilePath = String(data.student.FilePath || '').trim();
+        const sheetModuleBranch = String(data.student.ModuleBranch || '').trim();
+        const sheetBranchName = String(data.student.BranchName || '').trim();
+        const sheetStarterCode = String(data.student.StarterCode || '');
+        const sheetSummary = parseSummaryHint(data.student.SummaryHint);
+        const sheetSpecs = parseFieldSpecsJson(data.student.FieldSpecsJson);
+
+        const baseBranch = sheetBranchName || mapped?.branchName || fallbackTask.branchName;
         return {
           email: data.student.Email || cleanEmail,
           regNo: data.student.RegNo || cleanReg,
           name: data.student.Name || mapped?.name || 'Student',
           department: resolvedDepartment,
-          rollNo: mapped?.rollNo || fallbackTask.rollNo,
-          exerciseTitle: mapped?.exerciseTitle || `Ex ${fallbackTask.rollLabel}: ${fallbackTask.summary}`,
-          moduleBranch: mapped?.moduleBranch || fallbackTask.moduleBranch,
+          rollNo:
+            (!isNaN(sheetRoll) && sheetRoll >= 1 ? sheetRoll : undefined) ||
+            mapped?.rollNo ||
+            fallbackTask.rollNo,
+          exerciseTitle:
+            sheetExerciseTitle ||
+            mapped?.exerciseTitle ||
+            `Ex ${fallbackTask.rollLabel}: ${fallbackTask.summary}`,
+          moduleBranch:
+            sheetModuleBranch || mapped?.moduleBranch || fallbackTask.moduleBranch,
           branchName: resolveStudentBranchName(baseBranch, resolvedDepartment, settings),
-          filePath: mapped?.filePath || fallbackTask.filePath,
+          filePath: sheetFilePath || mapped?.filePath || fallbackTask.filePath,
+          customSummary: sheetSummary.summary ?? mapped?.customSummary,
+          customValidationHint: sheetSummary.validationHint ?? mapped?.customValidationHint,
+          customJsonStore: sheetSummary.jsonStore ?? mapped?.customJsonStore,
+          customJsonKeys: sheetSummary.jsonKeys ?? mapped?.customJsonKeys,
+          customStarterCode: sheetStarterCode || mapped?.customStarterCode,
+          fieldSpecs: sheetSpecs || mapped?.fieldSpecs,
         };
       }
     } catch {
@@ -560,6 +674,13 @@ export async function syncRosterFromGoogleSheet(
       Name?: string;
       Department?: string;
       RollNo?: number;
+      ExerciseTitle?: string;
+      FilePath?: string;
+      ModuleBranch?: string;
+      BranchName?: string;
+      StarterCode?: string;
+      SummaryHint?: string;
+      FieldSpecsJson?: string;
     }>;
   };
 
@@ -590,20 +711,39 @@ export async function syncRosterFromGoogleSheet(
     );
 
     const parsedRoll = Number(row.RollNo || row.rowIndex || idx + 1);
-    const targetRoll = prev?.rollNo || (!isNaN(parsedRoll) && parsedRoll >= 1 ? parsedRoll : idx + 1);
+    const targetRoll =
+      (!isNaN(parsedRoll) && parsedRoll >= 1 ? parsedRoll : undefined) ||
+      prev?.rollNo ||
+      idx + 1;
     const task = TASKS_54[(targetRoll - 1) % TASKS_54.length] || TASKS_54[idx % TASKS_54.length];
     const department = String(row.Department || prev?.department || 'MCA').trim();
+
+    const sheetTitle = String(row.ExerciseTitle || '').trim();
+    const sheetFile = String(row.FilePath || '').trim();
+    const sheetModBranch = String(row.ModuleBranch || '').trim();
+    const sheetBranch = String(row.BranchName || '').trim();
+    const sheetStarter = String(row.StarterCode || '');
+    const sheetSummary = parseSummaryHint(row.SummaryHint);
+    const sheetSpecs = parseFieldSpecsJson(row.FieldSpecsJson);
+
+    const baseBranch = sheetBranch || prev?.branchName || task.branchName;
 
     mapped.push({
       email,
       regNo,
       name: String(row.Name || prev?.name || `Student ${idx + 1}`).trim(),
       department,
-      rollNo: task.rollNo,
-      exerciseTitle: `Ex ${task.rollLabel}: ${task.summary}`,
-      moduleBranch: task.moduleBranch,
-      branchName: resolveStudentBranchName(task.branchName, department, settings),
-      filePath: task.filePath,
+      rollNo: targetRoll,
+      exerciseTitle: sheetTitle || prev?.exerciseTitle || `Ex ${task.rollLabel}: ${task.summary}`,
+      moduleBranch: sheetModBranch || prev?.moduleBranch || task.moduleBranch,
+      branchName: resolveStudentBranchName(baseBranch, department, settings),
+      filePath: sheetFile || prev?.filePath || task.filePath,
+      customSummary: sheetSummary.summary ?? prev?.customSummary,
+      customValidationHint: sheetSummary.validationHint ?? prev?.customValidationHint,
+      customJsonStore: sheetSummary.jsonStore ?? prev?.customJsonStore,
+      customJsonKeys: sheetSummary.jsonKeys ?? prev?.customJsonKeys,
+      customStarterCode: sheetStarter || prev?.customStarterCode,
+      fieldSpecs: sheetSpecs || prev?.fieldSpecs,
     });
   });
 
@@ -621,8 +761,47 @@ export async function syncRosterFromGoogleSheet(
     synced: true,
     count: mapped.length,
     roster: mapped,
-    message: `Synced ${mapped.length} student(s) from Google Sheet and mapped them to lab exercises.`,
+    message: `Synced ${mapped.length} student(s) and mapped exercises from Google Sheet.`,
   };
+}
+
+export async function exportRosterToGoogleSheet(
+  roster: StudentRecord[],
+  appsScriptUrl: string
+): Promise<{ syncedToSheet: boolean; count: number; reason?: 'no_url' | 'network_error' }> {
+  saveStudentRoster(roster);
+  const cleanUrl = appsScriptUrl.trim();
+  if (!cleanUrl) {
+    return { syncedToSheet: false, count: roster.length, reason: 'no_url' };
+  }
+  try {
+    const payloadRows = roster.map((s) => ({
+      Email: s.email,
+      RegNo: s.regNo,
+      Name: s.name,
+      Department: s.department,
+      RollNo: s.rollNo,
+      ExerciseTitle: s.exerciseTitle,
+      FilePath: s.filePath,
+      ModuleBranch: s.moduleBranch,
+      BranchName: s.branchName,
+      StarterCode: s.customStarterCode || '',
+      SummaryHint: serializeSummaryHint(s),
+      FieldSpecsJson: s.fieldSpecs && s.fieldSpecs.length > 0 ? JSON.stringify(s.fieldSpecs) : '',
+    }));
+    await fetch(cleanUrl, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'saveStudents',
+        students: payloadRows,
+      }),
+    });
+    return { syncedToSheet: true, count: roster.length };
+  } catch {
+    return { syncedToSheet: false, count: roster.length, reason: 'network_error' };
+  }
 }
 
 export function distributeRubricFallback(totalMarks: number): RubricBreakdown {
@@ -1426,6 +1605,30 @@ function writePortalConfig_(ss, updates) {
   ]);
 }
 
+function getOrCreateStudentsSheet_(ss) {
+  var sheet = getSheetCaseInsensitive_(ss, ["students", "student"]);
+  if (!sheet) {
+    sheet = ss.insertSheet("students");
+    sheet.appendRow([
+      "Email", "RegNo", "Name", "Department", "RollNo",
+      "Exercise Title", "File Path", "Module Branch", "Assigned Branch",
+      "Starter Code", "Summary & Validation", "Field Spec Json"
+    ]);
+  } else {
+    var headers = [
+      "Email", "RegNo", "Name", "Department", "RollNo",
+      "Exercise Title", "File Path", "Module Branch", "Assigned Branch",
+      "Starter Code", "Summary & Validation", "Field Spec Json"
+    ];
+    for (var h = 0; h < headers.length; h++) {
+      if (String(sheet.getRange(1, h + 1).getValue() || "").trim() === "") {
+        sheet.getRange(1, h + 1).setValue(headers[h]);
+      }
+    }
+  }
+  return sheet;
+}
+
 function doGet(e) {
   var action = e && e.parameter ? e.parameter.action : "";
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -1444,7 +1647,14 @@ function doGet(e) {
             RegNo: rows[i][1],
             Name: rows[i][2],
             Department: rows[i][3],
-            RollNo: rows[i][4] ? Number(rows[i][4]) : i
+            RollNo: rows[i][4] ? Number(rows[i][4]) : i,
+            ExerciseTitle: String(rows[i][5] || "").trim(),
+            FilePath: String(rows[i][6] || "").trim(),
+            ModuleBranch: String(rows[i][7] || "").trim(),
+            BranchName: String(rows[i][8] || "").trim(),
+            StarterCode: String(rows[i][9] || ""),
+            SummaryHint: String(rows[i][10] || ""),
+            FieldSpecsJson: String(rows[i][11] || "")
           }
         })).setMimeType(ContentService.MimeType.JSON);
       }
@@ -1464,7 +1674,14 @@ function doGet(e) {
         RegNo: String(rows[i][1] || "").trim(),
         Name: String(rows[i][2] || "").trim(),
         Department: String(rows[i][3] || "MCA").trim(),
-        RollNo: rows[i][4] ? Number(rows[i][4]) : i
+        RollNo: rows[i][4] ? Number(rows[i][4]) : i,
+        ExerciseTitle: String(rows[i][5] || "").trim(),
+        FilePath: String(rows[i][6] || "").trim(),
+        ModuleBranch: String(rows[i][7] || "").trim(),
+        BranchName: String(rows[i][8] || "").trim(),
+        StarterCode: String(rows[i][9] || ""),
+        SummaryHint: String(rows[i][10] || ""),
+        FieldSpecsJson: String(rows[i][11] || "")
       });
     }
     return ContentService.createTextOutput(JSON.stringify({ ok: true, students: students }))
@@ -1624,6 +1841,40 @@ function doPost(e) {
       portalOpenAt: data.portalOpenAt,
       portalCloseAt: data.portalCloseAt
     });
+  } else if (data.action === "saveStudents") {
+    var stuSheet = getOrCreateStudentsSheet_(ss);
+    var lastStuRow = stuSheet.getLastRow();
+    if (lastStuRow > 1) {
+      stuSheet.getRange(2, 1, lastStuRow - 1, 12).clearContent();
+    }
+    stuSheet.getRange(1, 1, 1, 12).setValues([[
+      "Email", "RegNo", "Name", "Department", "RollNo",
+      "Exercise Title", "File Path", "Module Branch", "Assigned Branch",
+      "Starter Code", "Summary & Validation", "Field Spec Json"
+    ]]);
+    var incomingStudents = Array.isArray(data.students) ? data.students : [];
+    var stuRows = [];
+    for (var s = 0; s < incomingStudents.length; s++) {
+      var st = incomingStudents[s] || {};
+      if (!st.Email && !st.RegNo) continue;
+      stuRows.push([
+        String(st.Email || "").trim(),
+        String(st.RegNo || "").trim(),
+        String(st.Name || "").trim(),
+        String(st.Department || "MCA").trim(),
+        st.RollNo !== undefined ? Number(st.RollNo) : (s + 1),
+        String(st.ExerciseTitle || ""),
+        String(st.FilePath || ""),
+        String(st.ModuleBranch || ""),
+        String(st.BranchName || ""),
+        String(st.StarterCode || ""),
+        String(st.SummaryHint || ""),
+        String(st.FieldSpecsJson || "")
+      ]);
+    }
+    if (stuRows.length > 0) {
+      stuSheet.getRange(2, 1, stuRows.length, 12).setValues(stuRows);
+    }
   } else if (data.action === "sendOtp") {
     MailApp.sendEmail(data.email, "PatientTracker Faculty Password Reset OTP", "Your OTP code is: " + data.otp);
   }

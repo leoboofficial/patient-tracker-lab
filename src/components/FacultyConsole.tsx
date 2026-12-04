@@ -10,6 +10,7 @@ import {
   Clock,
   Copy,
   Download,
+  Edit3,
   FileSpreadsheet,
   FileText,
   FolderGit2,
@@ -21,6 +22,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Save,
   SlidersHorizontal,
   TableProperties,
   Trash2,
@@ -31,6 +33,7 @@ import {
   REPO_STARTER_FILES,
   TASKS_54,
 } from '@/src/data/tasks54';
+import { ExerciseFormGuide, getFormGuidesForRoll } from '@/src/data/formFieldSpecs';
 import {
   GitHubBranchInfo,
   GitHubConfig,
@@ -65,6 +68,7 @@ import {
   StudentRecord,
   SubmissionRecord,
   evaluatePortalWindow,
+  exportRosterToGoogleSheet,
   fromDateTimeLocalValue,
   getFacultyAuth,
   getRubricMaxTotal,
@@ -160,9 +164,19 @@ export const FacultyConsole: React.FC<Props> = ({
   const [newStudentName, setNewStudentName] = useState('');
   const [newStudentDept, setNewStudentDept] = useState('MCA');
   const [newStudentRollNo, setNewStudentRollNo] = useState<number>(1);
+  const [newExerciseMode, setNewExerciseMode] = useState<'preset' | 'custom'>('preset');
+  const [newCustomTitle, setNewCustomTitle] = useState('');
+  const [newCustomFilePath, setNewCustomFilePath] = useState('');
+  const [newCustomModuleBranch, setNewCustomModuleBranch] = useState('module-login');
+  const [newCustomBranchName, setNewCustomBranchName] = useState('');
+  const [newCustomJsonStore, setNewCustomJsonStore] = useState('');
+  const [newCustomSummary, setNewCustomSummary] = useState('');
+  const [newCustomStarterCode, setNewCustomStarterCode] = useState('');
   const [bulkCsvText, setBulkCsvText] = useState('');
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [expandedFieldsRegNo, setExpandedFieldsRegNo] = useState<string | null>(null);
+  const [editingExerciseRegNo, setEditingExerciseRegNo] = useState<string | null>(null);
+  const [rosterExportBusy, setRosterExportBusy] = useState(false);
 
   // Submissions & Rubric Evaluation
   const [submissions, setSubmissions] = useState<SubmissionRecord[]>(() => loadSubmissions());
@@ -896,16 +910,46 @@ export const FacultyConsole: React.FC<Props> = ({
     if (!cleanEmail || !cleanReg || !newStudentName.trim()) return;
 
     const dept = newStudentDept.trim() || 'MCA';
+    const isCustom = newExerciseMode === 'custom';
+    const customFile = newCustomFilePath.trim() || 'module/custom-page.html';
+    const customMod = newCustomModuleBranch.trim() || 'main';
+    const rawBranch = isCustom
+      ? newCustomBranchName.trim() || `stu-${cleanReg.toLowerCase()}`
+      : task.branchName;
+
     const newRec: StudentRecord = {
       email: cleanEmail,
       regNo: cleanReg,
       name: newStudentName.trim(),
       department: dept,
       rollNo: task.rollNo,
-      exerciseTitle: `Ex ${task.rollLabel}: ${task.summary}`,
-      moduleBranch: task.moduleBranch,
-      branchName: resolveStudentBranchName(task.branchName, dept),
-      filePath: task.filePath,
+      exerciseTitle: isCustom
+        ? newCustomTitle.trim() || customFile
+        : `Ex ${task.rollLabel}: ${task.summary}`,
+      moduleBranch: isCustom ? customMod : task.moduleBranch,
+      branchName: resolveStudentBranchName(rawBranch, dept),
+      filePath: isCustom ? customFile : task.filePath,
+      customSummary: isCustom ? newCustomSummary.trim() || newCustomTitle.trim() : undefined,
+      customJsonStore: isCustom ? newCustomJsonStore.trim() || undefined : undefined,
+      customStarterCode: isCustom ? newCustomStarterCode || undefined : undefined,
+      fieldSpecs: isCustom
+        ? [
+            {
+              id: `custom_${Date.now()}`,
+              sectionTitle: `Form: ${newCustomTitle.trim() || customFile}`,
+              screenFiles: customFile,
+              jsonStore: newCustomJsonStore.trim() || 'records',
+              fields: [
+                {
+                  fieldLabel: 'Record ID',
+                  jsonKeyOrId: 'recordId',
+                  htmlElement: '<input readonly>',
+                  validationRule: 'Auto-generated ID; read-only.',
+                },
+              ],
+            },
+          ]
+        : undefined,
     };
 
     const filtered = roster.filter(
@@ -921,7 +965,7 @@ export const FacultyConsole: React.FC<Props> = ({
     setNewStudentRollNo((prev) => (prev < 54 ? prev + 1 : 1));
     setStatusMsg({
       type: 'success',
-      text: `Mapped ${newRec.name} (${newRec.regNo}) to ${newRec.filePath} (${newRec.branchName}).`,
+      text: `Mapped ${newRec.name} (${newRec.regNo}) to ${newRec.filePath} (${newRec.branchName}). Click "Export Exercises to Google Sheet" to sync to students on all PCs.`,
     });
   }
 
@@ -939,20 +983,29 @@ export const FacultyConsole: React.FC<Props> = ({
       if (line.toLowerCase().startsWith('email')) continue;
       const parts = line.split(/[,\t]/).map((p) => p.trim());
       if (parts.length < 3) continue;
-      const [email, regNo, name, dept] = parts;
-      const task = TASKS_54[taskCursor % TASKS_54.length];
+      const [email, regNo, name, dept, fileOrRoll, customExTitle, customBranch] = parts;
+      const numericRoll = Number(fileOrRoll);
+      const task =
+        (!isNaN(numericRoll) && numericRoll >= 1
+          ? TASKS_54.find((t) => t.rollNo === numericRoll)
+          : undefined) ||
+        TASKS_54[taskCursor % TASKS_54.length];
       taskCursor++;
       const resolvedDept = dept || 'MCA';
+      const hasCustomFile = Boolean(fileOrRoll && isNaN(numericRoll));
+      const baseBranch = customBranch || task.branchName;
       imported.push({
         email: email.toLowerCase(),
         regNo: regNo.toUpperCase(),
         name,
         department: resolvedDept,
         rollNo: task.rollNo,
-        exerciseTitle: `Ex ${task.rollLabel}: ${task.summary}`,
+        exerciseTitle:
+          customExTitle ||
+          (hasCustomFile ? fileOrRoll : `Ex ${task.rollLabel}: ${task.summary}`),
         moduleBranch: task.moduleBranch,
-        branchName: resolveStudentBranchName(task.branchName, resolvedDept),
-        filePath: task.filePath,
+        branchName: resolveStudentBranchName(baseBranch, resolvedDept),
+        filePath: hasCustomFile ? fileOrRoll : task.filePath,
       });
     }
 
@@ -978,7 +1031,7 @@ export const FacultyConsole: React.FC<Props> = ({
     setShowBulkImport(false);
     setStatusMsg({
       type: 'success',
-      text: `Imported and mapped ${imported.length} student(s) to sequential lab exercises.`,
+      text: `Imported and mapped ${imported.length} student(s). Click "Export Exercises to Google Sheet" to store them in your Google Sheet.`,
     });
   }
 
@@ -994,11 +1047,77 @@ export const FacultyConsole: React.FC<Props> = ({
             moduleBranch: task.moduleBranch,
             branchName: resolveStudentBranchName(task.branchName, s.department),
             filePath: task.filePath,
+            customSummary: undefined,
+            customValidationHint: undefined,
+            customJsonStore: undefined,
+            customJsonKeys: undefined,
+            customStarterCode: undefined,
+            fieldSpecs: undefined,
           }
         : s
     );
     setRoster(updated);
     saveStudentRoster(updated);
+  }
+
+  function updateStudentDetails(regNo: string, patch: Partial<StudentRecord>) {
+    const updated = roster.map((s) =>
+      s.regNo.toUpperCase() === regNo.toUpperCase() ? { ...s, ...patch } : s
+    );
+    setRoster(updated);
+    saveStudentRoster(updated);
+  }
+
+  function updateStudentFieldSpecs(regNo: string, nextGuides: ExerciseFormGuide[]) {
+    updateStudentDetails(regNo, { fieldSpecs: nextGuides });
+  }
+
+  function applyFieldSpecsToSameFile(sourceStudent: StudentRecord) {
+    const guides =
+      sourceStudent.fieldSpecs && sourceStudent.fieldSpecs.length > 0
+        ? sourceStudent.fieldSpecs
+        : getFormGuidesForRoll(sourceStudent.rollNo);
+    const updated = roster.map((s) =>
+      s.filePath.trim().toLowerCase() === sourceStudent.filePath.trim().toLowerCase()
+        ? {
+            ...s,
+            fieldSpecs: guides.map((g) => ({
+              ...g,
+              fields: g.fields.map((f) => ({ ...f })),
+            })),
+          }
+        : s
+    );
+    setRoster(updated);
+    saveStudentRoster(updated);
+    setStatusMsg({
+      type: 'success',
+      text: `Applied Form Elements & Field Specification from ${sourceStudent.regNo} to all students mapped to ${sourceStudent.filePath}.`,
+    });
+  }
+
+  async function handleExportRosterToSheet(targetRoster?: StudentRecord[]) {
+    const activeRoster = targetRoster || roster;
+    const scriptUrl = (ENV_APPS_SCRIPT_URL || appsScriptInput || loadLabSettings().appsScriptUrl).trim();
+    if (!scriptUrl) {
+      setStatusMsg({
+        type: 'error',
+        text: 'Configure your Google Apps Script Web App URL (or VITE_APPS_SCRIPT_URL secret) first to export exercises & field specs to Google Sheets.',
+      });
+      return;
+    }
+    setRosterExportBusy(true);
+    try {
+      const res = await exportRosterToGoogleSheet(activeRoster, scriptUrl);
+      setStatusMsg({
+        type: res.syncedToSheet ? 'success' : 'error',
+        text: res.syncedToSheet
+          ? `Exported ${res.count} student(s), mapped exercises, custom starter templates, and Form Field Specs to the Google Sheet (students tab). Ensure your Apps Script code.js is updated to the latest version.`
+          : 'Unable to export exercises to Google Sheet. Check your Apps Script URL and network connection.',
+      });
+    } finally {
+      setRosterExportBusy(false);
+    }
   }
 
   function removeStudent(regNo: string) {
@@ -2080,10 +2199,24 @@ export const FacultyConsole: React.FC<Props> = ({
         <div className="space-y-5">
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-slate-900">
-                Add Student &amp; Map Exercise / Branch
-              </h2>
-              <div className="flex flex-wrap items-center gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Add Student &amp; Map Exercise / Branch / Custom Project
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Map students to preset PatientTracker tasks or define custom exercises &amp; Form Field Specs for any project, then export/sync with Google Sheets.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={rosterExportBusy}
+                  onClick={() => handleExportRosterToSheet()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {rosterExportBusy ? 'Exporting to Sheet...' : 'Export Exercises to Google Sheet'}
+                </button>
                 <button
                   type="button"
                   disabled={sheetSyncBusy}
@@ -2098,18 +2231,21 @@ export const FacultyConsole: React.FC<Props> = ({
                   onClick={() => setShowBulkImport((v) => !v)}
                   className="text-xs font-semibold text-teal-800 underline"
                 >
-                  {showBulkImport ? 'Hide Bulk CSV Import' : 'Bulk Paste CSV (Email, RegNo, Name, Department)'}
+                  {showBulkImport ? 'Hide Bulk CSV Import' : 'Bulk Paste CSV'}
                 </button>
               </div>
             </div>
 
             {showBulkImport && (
               <div className="mb-4 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                <p className="text-[11px] text-slate-600">
+                  Columns: <span className="font-mono">Email, RegNo, Name, Department</span> (optionally add <span className="font-mono">, FilePathOrRollNo, ExerciseTitle, BranchName</span> for custom projects).
+                </p>
                 <textarea
                   rows={4}
                   value={bulkCsvText}
                   onChange={(e) => setBulkCsvText(e.target.value)}
-                  placeholder={'26SP216XXXX@student.hindustanuiv.ac.in, 26SP216XXXX, Ananya Sharma, MCA\n26SP217XXXX@student.hindustanuiv.ac.in, 26SP217XXXX, Karthik Verma, MCA\n26SP218XXXX@student.hindustanuiv.ac.in, 26SP218XXXX, Priya Nair, MCA'}
+                  placeholder={'26SP216XXXX@student.hindustanuiv.ac.in, 26SP216XXXX, Ananya Sharma, MCA\n26SP217XXXX@student.hindustanuiv.ac.in, 26SP217XXXX, Karthik Verma, MCA, library/add-book.html, Add Book Form, stu-01-add-book'}
                   className="w-full rounded-lg border border-slate-300 bg-white p-2.5 font-mono text-xs"
                 />
                 <button
@@ -2122,57 +2258,143 @@ export const FacultyConsole: React.FC<Props> = ({
               </div>
             )}
 
-            <form onSubmit={handleAddStudent} className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-              <input
-                type="email"
-                required
-                value={newStudentEmail}
-                onChange={(e) => setNewStudentEmail(e.target.value)}
-                placeholder="26SP216XXXX@student.hindustanuiv.ac.in"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-3"
-              />
-              <input
-                type="text"
-                required
-                value={newStudentRegNo}
-                onChange={(e) => setNewStudentRegNo(e.target.value)}
-                placeholder="RegNo (26SP216XXXX / 26SP217XXXX / 26SP218XXXX)"
-                className="rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs uppercase sm:col-span-2"
-              />
-              <input
-                type="text"
-                required
-                value={newStudentName}
-                onChange={(e) => setNewStudentName(e.target.value)}
-                placeholder="Student Name"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-2"
-              />
-              <input
-                type="text"
-                value={newStudentDept}
-                onChange={(e) => setNewStudentDept(e.target.value)}
-                placeholder="Dept (MCA)"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-1"
-              />
-              <select
-                value={newStudentRollNo}
-                onChange={(e) => setNewStudentRollNo(Number(e.target.value))}
-                aria-label="Map exercise"
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs sm:col-span-3"
-              >
-                {TASKS_54.map((t) => (
-                  <option key={t.rollNo} value={t.rollNo}>
-                    Ex {t.rollLabel}: {t.filePath} ({t.moduleBranch})
-                  </option>
-                ))}
-              </select>
+            <div className="mb-3 flex w-fit items-center gap-1 rounded-lg bg-slate-100 p-1">
               <button
-                type="submit"
-                className="inline-flex items-center justify-center gap-1 rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-800 sm:col-span-1"
+                type="button"
+                onClick={() => setNewExerciseMode('preset')}
+                className={`rounded-md px-3 py-1 text-[11px] font-semibold ${
+                  newExerciseMode === 'preset'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
               >
-                <Plus className="h-3.5 w-3.5" />
-                Add
+                Preset Exercise (01–54)
               </button>
+              <button
+                type="button"
+                onClick={() => setNewExerciseMode('custom')}
+                className={`rounded-md px-3 py-1 text-[11px] font-semibold ${
+                  newExerciseMode === 'custom'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Custom Project Exercise
+              </button>
+            </div>
+
+            <form onSubmit={handleAddStudent} className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                <input
+                  type="email"
+                  required
+                  value={newStudentEmail}
+                  onChange={(e) => setNewStudentEmail(e.target.value)}
+                  placeholder="Official Email (e.g., 26SP2160001@student.hindustanuniv.ac.in)"
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-3"
+                />
+                <input
+                  type="text"
+                  required
+                  value={newStudentRegNo}
+                  onChange={(e) => setNewStudentRegNo(e.target.value)}
+                  placeholder="Reg No (e.g., 26SP2160001)"
+                  className="rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs uppercase sm:col-span-2"
+                />
+                <input
+                  type="text"
+                  required
+                  value={newStudentName}
+                  onChange={(e) => setNewStudentName(e.target.value)}
+                  placeholder="Student Name"
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-2"
+                />
+                <input
+                  type="text"
+                  value={newStudentDept}
+                  onChange={(e) => setNewStudentDept(e.target.value)}
+                  placeholder="Dept (MCA)"
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-1"
+                />
+                {newExerciseMode === 'preset' ? (
+                  <select
+                    value={newStudentRollNo}
+                    onChange={(e) => setNewStudentRollNo(Number(e.target.value))}
+                    aria-label="Map exercise"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs sm:col-span-3"
+                  >
+                    {TASKS_54.map((t) => (
+                      <option key={t.rollNo} value={t.rollNo}>
+                        Ex {t.rollLabel}: {t.filePath} ({t.moduleBranch})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    required
+                    value={newCustomTitle}
+                    onChange={(e) => setNewCustomTitle(e.target.value)}
+                    placeholder="Custom Exercise Title"
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-3"
+                  />
+                )}
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-1 rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-800 sm:col-span-1"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add
+                </button>
+              </div>
+
+              {newExerciseMode === 'custom' && (
+                <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-12">
+                  <input
+                    type="text"
+                    required
+                    value={newCustomFilePath}
+                    onChange={(e) => setNewCustomFilePath(e.target.value)}
+                    placeholder="File Path (e.g., login/add-patient.html or library/issue.html)"
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs sm:col-span-4"
+                  />
+                  <input
+                    type="text"
+                    value={newCustomModuleBranch}
+                    onChange={(e) => setNewCustomModuleBranch(e.target.value)}
+                    placeholder="Target Module/PR Branch (e.g., module-login)"
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs sm:col-span-3"
+                  />
+                  <input
+                    type="text"
+                    value={newCustomBranchName}
+                    onChange={(e) => setNewCustomBranchName(e.target.value)}
+                    placeholder="Assigned Branch (e.g., stu-01-issue-book)"
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs sm:col-span-3"
+                  />
+                  <input
+                    type="text"
+                    value={newCustomJsonStore}
+                    onChange={(e) => setNewCustomJsonStore(e.target.value)}
+                    placeholder="JSON Store (e.g., books)"
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs sm:col-span-2"
+                  />
+                  <input
+                    type="text"
+                    value={newCustomSummary}
+                    onChange={(e) => setNewCustomSummary(e.target.value)}
+                    placeholder="Exercise Instructions / Summary shown to student"
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:col-span-6"
+                  />
+                  <textarea
+                    rows={2}
+                    value={newCustomStarterCode}
+                    onChange={(e) => setNewCustomStarterCode(e.target.value)}
+                    placeholder="Optional Custom Starter HTML/CSS/JS Code..."
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-[11px] sm:col-span-6"
+                  />
+                </div>
+              )}
             </form>
           </section>
 
@@ -2191,6 +2413,14 @@ export const FacultyConsole: React.FC<Props> = ({
               <tbody className="divide-y divide-slate-100">
                 {roster.map((s) => {
                   const isFieldsOpen = expandedFieldsRegNo === s.regNo;
+                  const isEditOpen = editingExerciseRegNo === s.regNo;
+                  const matchedTask = TASKS_54.find(
+                    (t) =>
+                      t.rollNo === s.rollNo &&
+                      t.filePath === s.filePath &&
+                      !s.customSummary &&
+                      !s.customStarterCode
+                  );
                   return (
                     <React.Fragment key={s.regNo}>
                       <tr className="hover:bg-slate-50/70">
@@ -2201,22 +2431,52 @@ export const FacultyConsole: React.FC<Props> = ({
                         </td>
                         <td className="px-4 py-3 text-slate-700">{s.department}</td>
                         <td className="px-4 py-3">
-                          <select
-                            value={s.rollNo}
-                            onChange={(e) => updateStudentMapping(s.regNo, Number(e.target.value))}
-                            aria-label={`Mapped exercise for ${s.name}`}
-                            className="max-w-xs rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-                          >
-                            {TASKS_54.map((t) => (
-                              <option key={t.rollNo} value={t.rollNo}>
-                                Ex {t.rollLabel}: {t.filePath} — {t.summary}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="space-y-1">
+                            <select
+                              value={matchedTask ? s.rollNo : 'custom'}
+                              onChange={(e) => {
+                                if (e.target.value === 'custom') {
+                                  setEditingExerciseRegNo(s.regNo);
+                                } else {
+                                  updateStudentMapping(s.regNo, Number(e.target.value));
+                                }
+                              }}
+                              aria-label={`Mapped exercise for ${s.name}`}
+                              className="max-w-xs rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                            >
+                              {!matchedTask && (
+                                <option value="custom">
+                                  Custom: {s.filePath} — {s.exerciseTitle}
+                                </option>
+                              )}
+                              {TASKS_54.map((t) => (
+                                <option key={t.rollNo} value={t.rollNo}>
+                                  Ex {t.rollLabel}: {t.filePath} — {t.summary}
+                                </option>
+                              ))}
+                            </select>
+                            <div className="font-mono text-[10px] text-slate-500">
+                              {s.filePath} → {s.moduleBranch}
+                            </div>
+                          </div>
                         </td>
                         <td className="px-4 py-3 font-mono text-teal-800">{s.branchName}</td>
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingExerciseRegNo((prev) => (prev === s.regNo ? null : s.regNo))
+                              }
+                              className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-semibold ${
+                                isEditOpen
+                                  ? 'border-slate-900 bg-slate-900 text-white'
+                                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              <Edit3 className="h-3 w-3" />
+                              Edit
+                            </button>
                             <button
                               type="button"
                               onClick={() =>
@@ -2242,14 +2502,212 @@ export const FacultyConsole: React.FC<Props> = ({
                           </div>
                         </td>
                       </tr>
+                      {isEditOpen && (
+                        <tr className="bg-slate-50/90">
+                          <td colSpan={6} className="px-4 py-4">
+                            <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="text-xs font-bold text-slate-900">
+                                  Edit Student &amp; Custom Exercise Details ({s.regNo})
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={rosterExportBusy}
+                                    onClick={() => handleExportRosterToSheet()}
+                                    className="inline-flex items-center gap-1 rounded bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+                                  >
+                                    <FileSpreadsheet className="h-3 w-3" />
+                                    {rosterExportBusy ? 'Syncing...' : 'Sync Changes to Sheet'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingExerciseRegNo(null)}
+                                    className="text-[11px] font-semibold text-slate-600 underline"
+                                  >
+                                    Done
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                                <div className="sm:col-span-4">
+                                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                                    Student Name
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={s.name}
+                                    onChange={(e) => updateStudentDetails(s.regNo, { name: e.target.value })}
+                                    className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                                  />
+                                </div>
+                                <div className="sm:col-span-5">
+                                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                                    Official Email
+                                  </label>
+                                  <input
+                                    type="email"
+                                    value={s.email}
+                                    onChange={(e) =>
+                                      updateStudentDetails(s.regNo, { email: e.target.value.toLowerCase() })
+                                    }
+                                    className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                                  />
+                                </div>
+                                <div className="sm:col-span-3">
+                                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                                    Department / Program
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={s.department}
+                                    onChange={(e) =>
+                                      updateStudentDetails(s.regNo, {
+                                        department: e.target.value,
+                                        branchName: resolveStudentBranchName(s.branchName, e.target.value),
+                                      })
+                                    }
+                                    className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                                  />
+                                </div>
+                                <div className="sm:col-span-4">
+                                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                                    Exercise Title
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={s.exerciseTitle}
+                                    onChange={(e) =>
+                                      updateStudentDetails(s.regNo, { exerciseTitle: e.target.value })
+                                    }
+                                    className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                                  />
+                                </div>
+                                <div className="sm:col-span-3">
+                                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                                    File Path
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={s.filePath}
+                                    onChange={(e) =>
+                                      updateStudentDetails(s.regNo, { filePath: e.target.value })
+                                    }
+                                    className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                                  />
+                                </div>
+                                <div className="sm:col-span-2">
+                                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                                    PR Base Branch
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={s.moduleBranch}
+                                    onChange={(e) =>
+                                      updateStudentDetails(s.regNo, { moduleBranch: e.target.value })
+                                    }
+                                    className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                                  />
+                                </div>
+                                <div className="sm:col-span-3">
+                                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                                    Assigned Branch
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={s.branchName}
+                                    onChange={(e) =>
+                                      updateStudentDetails(s.regNo, { branchName: e.target.value })
+                                    }
+                                    className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                                  />
+                                </div>
+                                <div className="sm:col-span-6">
+                                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                                    Instructions / Summary (optional override)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={s.customSummary || ''}
+                                    onChange={(e) =>
+                                      updateStudentDetails(s.regNo, { customSummary: e.target.value })
+                                    }
+                                    placeholder="Shown above the student code editor"
+                                    className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                                  />
+                                </div>
+                                <div className="sm:col-span-6">
+                                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                                    Validation Hint &amp; JSON Store (optional override)
+                                  </label>
+                                  <div className="flex gap-2">
+                                    <input
+                                      type="text"
+                                      value={s.customJsonStore || ''}
+                                      onChange={(e) =>
+                                        updateStudentDetails(s.regNo, { customJsonStore: e.target.value })
+                                      }
+                                      placeholder="Store (e.g., patients)"
+                                      className="w-36 rounded border border-slate-300 px-2.5 py-1.5 font-mono text-xs"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={s.customValidationHint || ''}
+                                      onChange={(e) =>
+                                        updateStudentDetails(s.regNo, {
+                                          customValidationHint: e.target.value,
+                                        })
+                                      }
+                                      placeholder="Validation rule summary"
+                                      className="flex-1 rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                                    />
+                                  </div>
+                                </div>
+                                <div className="sm:col-span-12">
+                                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                                    Custom Starter Code (optional — overrides default starter template for this student)
+                                  </label>
+                                  <textarea
+                                    rows={3}
+                                    value={s.customStarterCode || ''}
+                                    onChange={(e) =>
+                                      updateStudentDetails(s.regNo, {
+                                        customStarterCode: e.target.value,
+                                      })
+                                    }
+                                    placeholder="Leave blank to use repository/preset starter file..."
+                                    className="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono text-[11px]"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
                       {isFieldsOpen && (
                         <tr className="bg-slate-50/80">
-                          <td colSpan={6} className="px-4 py-4">
+                          <td colSpan={6} className="px-4 py-4 space-y-3">
                             <FormFieldGuidePanel
                               rollNo={s.rollNo}
                               exerciseTitle={`${s.name} (${s.regNo}) · ${s.filePath}`}
-                              compact
+                              customGuides={s.fieldSpecs}
+                              editable
+                              onChangeGuides={(next) => updateStudentFieldSpecs(s.regNo, next)}
+                              onExportToSheet={() => handleExportRosterToSheet()}
+                              exportBusy={rosterExportBusy}
                             />
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2">
+                              <span className="text-[11px] text-slate-500">
+                                Edits sync to students on any PC once exported to Google Sheets.
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => applyFieldSpecsToSameFile(s)}
+                                className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                              >
+                                Copy Field Spec to All Students on {s.filePath}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       )}
