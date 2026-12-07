@@ -30,6 +30,9 @@ interface ParsedHash {
   rubric: RubricCriterion[] | null;
   openAt: string | null;
   closeAt: string | null;
+  seb: boolean | null;
+  sebMode: 'kiosk' | 'fullscreen' | null;
+  sebUrl: string | null;
 }
 
 function parseHash(hash: string): ParsedHash {
@@ -73,6 +76,12 @@ function parseHash(hash: string): ParsedHash {
     }
   }
 
+  const rawSeb = params.get('seb');
+  const seb = rawSeb === '1' ? true : rawSeb === '0' ? false : null;
+  const rawSebMode = params.get('sebMode');
+  const sebMode =
+    rawSebMode === 'kiosk' || rawSebMode === 'fullscreen' ? rawSebMode : null;
+
   return {
     route,
     rollNo,
@@ -85,6 +94,9 @@ function parseHash(hash: string): ParsedHash {
     rubric,
     openAt: params.has('openAt') ? params.get('openAt') || '' : null,
     closeAt: params.has('closeAt') ? params.get('closeAt') || '' : null,
+    seb,
+    sebMode,
+    sebUrl: params.has('sebUrl') ? params.get('sebUrl') || '' : null,
   };
 }
 
@@ -101,13 +113,19 @@ function syncSettingsFromHash(parsed: ParsedHash): void {
     parsed.pprefix !== null ? parsed.pprefix : existing.prefixBranchWithProgram;
   const nextOpenAt = parsed.openAt !== null ? parsed.openAt : existing.portalOpenAt;
   const nextCloseAt = parsed.closeAt !== null ? parsed.closeAt : existing.portalCloseAt;
+  const nextSeb = parsed.seb !== null ? parsed.seb : existing.sebEnabled;
+  const nextSebMode = parsed.sebMode !== null ? parsed.sebMode : existing.sebWindowMode;
+  const nextSebUrl = parsed.sebUrl !== null ? parsed.sebUrl : existing.sebConfigUrl;
   if (
     nextRepoUrl !== existing.repoUrl ||
     nextSheet !== existing.appsScriptUrl ||
     parsed.pmap !== null ||
     parsed.pprefix !== null ||
     parsed.openAt !== null ||
-    parsed.closeAt !== null
+    parsed.closeAt !== null ||
+    parsed.seb !== null ||
+    parsed.sebMode !== null ||
+    parsed.sebUrl !== null
   ) {
     saveLabSettings({
       ...existing,
@@ -117,6 +135,9 @@ function syncSettingsFromHash(parsed: ParsedHash): void {
       prefixBranchWithProgram: nextPprefix,
       portalOpenAt: nextOpenAt,
       portalCloseAt: nextCloseAt,
+      sebEnabled: nextSeb,
+      sebWindowMode: nextSebMode,
+      sebConfigUrl: nextSebUrl,
     });
   }
   if (parsed.rubric) {
@@ -139,6 +160,9 @@ export default function App() {
         rubric: null,
         openAt: null,
         closeAt: null,
+        seb: null,
+        sebMode: null,
+        sebUrl: null,
       };
     }
     if (!window.location.hash) {

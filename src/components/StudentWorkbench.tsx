@@ -8,6 +8,8 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Download,
+  ExternalLink,
   FileCode2,
   FileSpreadsheet,
   FileText,
@@ -16,10 +18,12 @@ import {
   GitPullRequest,
   Lock,
   LogOut,
+  Maximize2,
   Play,
   RefreshCw,
   RotateCcw,
   Save,
+  ShieldCheck,
   TableProperties,
 } from 'lucide-react';
 import { TASKS_54 } from '@/src/data/tasks54';
@@ -68,6 +72,14 @@ import { ConflictPayload, ConflictResolverModal } from '@/src/components/Conflic
 import { SubmissionPdfReport } from '@/src/components/SubmissionPdfReport';
 import { LabManualModal } from '@/src/components/LabManualModal';
 import { FormFieldGuidePanel } from '@/src/components/FormFieldGuidePanel';
+import {
+  buildSebConfigPlistXml,
+  buildSebDeepLink,
+  downloadSebConfigFile,
+  getDefaultHostedSebUrl,
+  getDefaultStudentPortalUrl,
+  isRunningInSafeExamBrowser,
+} from '@/src/lib/safeExamBrowser';
 
 interface Props {
   urlRollNo: number | null;
@@ -223,6 +235,14 @@ export const StudentWorkbench: React.FC<Props> = ({
   const [sheetSaveBusy, setSheetSaveBusy] = useState(false);
   const [labSettingsState, setLabSettingsState] = useState<LabSettings>(() => loadLabSettings());
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const [inSeb, setInSeb] = useState<boolean>(() => isRunningInSafeExamBrowser());
+  const [sebConfigChecking, setSebConfigChecking] = useState<boolean>(() =>
+    Boolean(loadLabSettings().appsScriptUrl.trim() && !isRunningInSafeExamBrowser())
+  );
+  const [sebCheckingBusy, setSebCheckingBusy] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false
+  );
 
   const portalWindow = useMemo(
     () => evaluatePortalWindow(labSettingsState, nowTick),
@@ -236,10 +256,17 @@ export const StudentWorkbench: React.FC<Props> = ({
   }, []);
 
   useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  useEffect(() => {
     const refreshConfigOnLoad = () => {
       const s = loadLabSettings();
       setLabSettingsState(s);
       setNowTick(Date.now());
+      setInSeb(isRunningInSafeExamBrowser());
       if (s.appsScriptUrl.trim()) {
         syncPortalConfigFromGoogleSheet(s.appsScriptUrl)
           .then((res) => {
@@ -248,13 +275,55 @@ export const StudentWorkbench: React.FC<Props> = ({
               setNowTick(Date.now());
             }
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => {
+            setSebConfigChecking(false);
+          });
+      } else {
+        setSebConfigChecking(false);
       }
     };
     refreshConfigOnLoad();
     window.addEventListener('hashchange', refreshConfigOnLoad);
     return () => window.removeEventListener('hashchange', refreshConfigOnLoad);
   }, []);
+
+  // Enforce browser shortcut / context-menu restrictions while inside Safe Exam Browser
+  useEffect(() => {
+    if (!labSettingsState.sebEnabled || !inSeb) return;
+
+    const handleContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (e.key === 'F12') {
+        e.preventDefault();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (key === 'i' || key === 'j' || key === 'c' || key === 'k')) {
+        e.preventDefault();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && (key === 'u' || key === 'p' || key === 'n' || key === 't')) {
+        e.preventDefault();
+      }
+    };
+
+    window.addEventListener('contextmenu', handleContextMenu);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      window.removeEventListener('contextmenu', handleContextMenu);
+      window.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [labSettingsState.sebEnabled, inSeb]);
+
+  function requestExamFullscreen() {
+    if (typeof document !== 'undefined' && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  }
 
   const taskMeta = useMemo(() => {
     if (!student) return null;
@@ -377,6 +446,17 @@ export const StudentWorkbench: React.FC<Props> = ({
         setNowTick(Date.now());
       }
 
+      const sebNow = isRunningInSafeExamBrowser();
+      setInSeb(sebNow);
+      if (latestSettings.sebEnabled && !sebNow) {
+        setStudent(null);
+        setLoginError('Safe Exam Browser is required by your faculty to sign in.');
+        return;
+      }
+      if (latestSettings.sebEnabled && sebNow) {
+        requestExamFullscreen();
+      }
+
       const verified = await verifyStudentWithSheetOrLocal(
         emailInput,
         regNoInput,
@@ -457,6 +537,9 @@ export const StudentWorkbench: React.FC<Props> = ({
   async function handleCloneRepository(e: React.FormEvent) {
     e.preventDefault();
     if (!student) return;
+    if (labSettingsState.sebEnabled && inSeb) {
+      requestExamFullscreen();
+    }
     setBanner(null);
     setCloneBusy(true);
 
@@ -1396,15 +1479,169 @@ export const StudentWorkbench: React.FC<Props> = ({
     }
   }
 
+  async function handleRecheckSebEnvironment() {
+    setSebCheckingBusy(true);
+    try {
+      const s = loadLabSettings();
+      if (s.appsScriptUrl.trim()) {
+        await syncPortalConfigFromGoogleSheet(s.appsScriptUrl).catch(() => null);
+      }
+      setLabSettingsState(loadLabSettings());
+      setNowTick(Date.now());
+      setInSeb(isRunningInSafeExamBrowser());
+    } finally {
+      setSebCheckingBusy(false);
+    }
+  }
+
+  if (sebConfigChecking && !student) {
+    return (
+      <div className="mx-auto flex min-h-[calc(100vh-72px)] max-w-md items-center justify-center px-6 py-10">
+        <section className="w-full rounded-xl border border-slate-200 bg-white p-6 text-center">
+          <RefreshCw className="mx-auto h-6 w-6 animate-spin text-teal-700" />
+          <h1 className="mt-3 text-base font-bold text-slate-900">
+            Checking Lab Portal &amp; Exam Security Policy
+          </h1>
+          <p className="mt-1 text-xs text-slate-600">
+            Syncing faculty settings from Google Sheet...
+          </p>
+        </section>
+      </div>
+    );
+  }
+
+  if (labSettingsState.sebEnabled && !inSeb) {
+    const sebFileUrl = getDefaultHostedSebUrl(labSettingsState.sebConfigUrl);
+    const sebDeepLink = buildSebDeepLink(sebFileUrl);
+    const startUrl = labSettingsState.sebPortalUrl || getDefaultStudentPortalUrl();
+
+    return (
+      <div className="mx-auto flex min-h-[calc(100vh-72px)] max-w-lg items-center justify-center px-6 py-10">
+        <section className="w-full rounded-xl border border-indigo-200 bg-white p-6 shadow-sm">
+          <div className="flex items-start gap-3">
+            <div className="rounded-lg bg-indigo-50 p-2.5 text-indigo-700">
+              <ShieldCheck className="h-6 w-6" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold text-slate-900">
+                Safe Exam Browser Required
+              </h1>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Faculty has locked this assessment in{' '}
+                <strong>
+                  {labSettingsState.sebWindowMode === 'fullscreen'
+                    ? 'Safe Exam Browser Full-Screen Mode'
+                    : 'Safe Exam Browser Kiosk Full-Screen Mode'}
+                </strong>{' '}
+                with window switching and external copy/paste disabled. Standard browsers cannot be used.
+              </p>
+            </div>
+          </div>
+
+          {portalWindow.hasSchedule && (
+            <div
+              className={`mt-4 flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
+                portalWindow.state === 'open'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : portalWindow.state === 'before_open'
+                    ? 'border-amber-200 bg-amber-50 text-amber-900'
+                    : 'border-red-200 bg-red-50 text-red-700'
+              }`}
+            >
+              <Calendar className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <div className="font-bold">
+                  {portalWindow.state === 'open'
+                    ? 'Submission Window Open'
+                    : portalWindow.state === 'before_open'
+                      ? 'Submission Window Scheduled (Not Open Yet)'
+                      : 'Submission Window Closed'}
+                </div>
+                <div className="mt-0.5 text-[11px]">
+                  Opens: <strong>{portalWindow.openLabel}</strong> · Closes:{' '}
+                  <strong>{portalWindow.closeLabel}</strong>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-5 space-y-2.5">
+            <a
+              href={sebDeepLink}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800"
+            >
+              <ExternalLink className="h-4 w-4" />
+              Open in Safe Exam Browser
+            </a>
+
+            <button
+              type="button"
+              onClick={() =>
+                downloadSebConfigFile(
+                  buildSebConfigPlistXml({
+                    startURL: startUrl,
+                    windowMode: labSettingsState.sebWindowMode || 'kiosk',
+                    quitPasswordHash: labSettingsState.sebQuitPasswordHash,
+                  }),
+                  'ca2-exam.seb'
+                )
+              }
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            >
+              <Download className="h-4 w-4 text-indigo-700" />
+              Download Exam Config (ca2-exam.seb)
+            </button>
+
+            <button
+              type="button"
+              disabled={sebCheckingBusy}
+              onClick={handleRecheckSebEnvironment}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${sebCheckingBusy ? 'animate-spin' : ''}`} />
+              {sebCheckingBusy ? 'Checking SEB & Syncing Sheet...' : 'Re-check SEB Environment'}
+            </button>
+          </div>
+
+          <ol className="mt-5 list-inside list-decimal space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
+            <li>Make sure <strong>Safe Exam Browser (SEB)</strong> is installed on this computer.</li>
+            <li>
+              Click <strong>Open in Safe Exam Browser</strong> above — or click{' '}
+              <strong>Download Exam Config (ca2-exam.seb)</strong> and double-click the downloaded file.
+            </li>
+            <li>
+              Sign in with your Official Email &amp; RegNo inside SEB full-screen mode to code, save to Google Sheet, and push to GitHub.
+            </li>
+          </ol>
+
+          <p className="mt-3 text-[11px] text-slate-500">
+            Launch target:{' '}
+            <span className="break-all font-mono text-slate-700">{sebDeepLink}</span>
+          </p>
+        </section>
+      </div>
+    );
+  }
+
   // STEP 1: Student Login (Official Email + Reg No)
   if (!student) {
     return (
       <div className="mx-auto flex min-h-[calc(100vh-72px)] max-w-md items-center justify-center px-6 py-10">
         <section className="w-full rounded-xl border border-slate-200 bg-white p-6">
-          <h1 className="text-xl font-bold text-slate-900">Student Lab Login</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Sign in with your Official Email and Registration Number to access your mapped exercise.
-          </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">Student Lab Login</h1>
+              <p className="mt-1 text-sm text-slate-600">
+                Sign in with your Official Email and Registration Number to access your mapped exercise.
+              </p>
+            </div>
+            {inSeb && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                SEB Active
+              </span>
+            )}
+          </div>
 
           {linkedTaskHint && (
             <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
@@ -1515,6 +1752,22 @@ export const StudentWorkbench: React.FC<Props> = ({
               </p>
             </div>
             <div className="flex items-center gap-2">
+              {inSeb && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  SEB Active
+                </span>
+              )}
+              {inSeb && !isFullscreen && (
+                <button
+                  type="button"
+                  onClick={requestExamFullscreen}
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  Full Screen
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setManualOpen(true)}
@@ -1723,6 +1976,22 @@ export const StudentWorkbench: React.FC<Props> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {inSeb && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                SEB Active
+              </span>
+            )}
+            {inSeb && !isFullscreen && (
+              <button
+                type="button"
+                onClick={requestExamFullscreen}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+                Enter Full Screen
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setManualOpen(true)}
