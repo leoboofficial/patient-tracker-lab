@@ -17,6 +17,7 @@ import {
   Lock,
   LogOut,
   Maximize2,
+  Minimize2,
   Play,
   RefreshCw,
   RotateCcw,
@@ -228,6 +229,7 @@ export const StudentWorkbench: React.FC<Props> = ({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false
   );
+  const [examPushCompleted, setExamPushCompleted] = useState<boolean>(false);
 
   const portalWindow = useMemo(
     () => evaluatePortalWindow(labSettingsState, nowTick),
@@ -277,6 +279,10 @@ export const StudentWorkbench: React.FC<Props> = ({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
+      if (e.key === 'Escape' && !examPushCompleted) {
+        e.preventDefault();
+        return;
+      }
       if (e.key === 'F12') {
         e.preventDefault();
         return;
@@ -296,15 +302,46 @@ export const StudentWorkbench: React.FC<Props> = ({
       window.removeEventListener('contextmenu', handleContextMenu);
       window.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [student]);
+  }, [student, examPushCompleted]);
+
+  // Keep Escape key locked while in fullscreen prior to exam push completion (Chrome/Edge Keyboard Lock API)
+  useEffect(() => {
+    if (typeof navigator === 'undefined') return;
+    const kb = (navigator as unknown as {
+      keyboard?: { lock?: (keys: string[]) => Promise<void>; unlock?: () => void };
+    }).keyboard;
+    if (!kb) return;
+    if (student && isFullscreen && !examPushCompleted) {
+      kb.lock?.(['Escape']).catch(() => {});
+    } else {
+      kb.unlock?.();
+    }
+  }, [student, isFullscreen, examPushCompleted]);
 
   function requestExamFullscreen() {
-    if (typeof document !== 'undefined' && !document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
+    if (typeof document === 'undefined') return;
+    const kb = (typeof navigator !== 'undefined'
+      ? (navigator as unknown as { keyboard?: { lock?: (keys: string[]) => Promise<void> } }).keyboard
+      : undefined);
+    if (!document.fullscreenElement) {
+      document.documentElement
+        .requestFullscreen?.()
+        .then(() => {
+          if (!examPushCompleted) {
+            kb?.lock?.(['Escape']).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    } else if (!examPushCompleted) {
+      kb?.lock?.(['Escape']).catch(() => {});
     }
   }
 
   function exitExamFullscreen() {
+    if (typeof navigator !== 'undefined') {
+      const kb = (navigator as unknown as { keyboard?: { unlock?: () => void } }).keyboard;
+      kb?.unlock?.();
+    }
     if (typeof document !== 'undefined' && document.fullscreenElement) {
       document.exitFullscreen?.().catch(() => {});
     }
@@ -460,6 +497,7 @@ export const StudentWorkbench: React.FC<Props> = ({
         });
       }
       setCloned(false);
+      setExamPushCompleted(false);
       setRollEntryInput('');
       setSandboxTested(false);
       setPushPermissionBlocked(false);
@@ -1030,6 +1068,7 @@ export const StudentWorkbench: React.FC<Props> = ({
         }
 
         setPushPermissionBlocked(false);
+        setExamPushCompleted(true);
         const sheetRes = await saveSubmissionRecord(activeFileContent);
         setBanner({
           type: 'success',
@@ -1115,6 +1154,7 @@ export const StudentWorkbench: React.FC<Props> = ({
         setBranchReady(true);
 
         setPushPermissionBlocked(false);
+        setExamPushCompleted(true);
         const sheetRes = await saveSubmissionRecord(activeFileContent);
         setBanner({
           type: 'success',
@@ -1309,6 +1349,7 @@ export const StudentWorkbench: React.FC<Props> = ({
         }
       }
 
+      setExamPushCompleted(true);
       const sheetRes = await saveSubmissionRecord(assignedCode);
       setBranchReady(true);
       setBanner({
@@ -1576,20 +1617,11 @@ export const StudentWorkbench: React.FC<Props> = ({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              {isFullscreen ? (
+              {isFullscreen && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   Full Screen
                 </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={requestExamFullscreen}
-                  className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-                >
-                  <Maximize2 className="h-3.5 w-3.5" />
-                  Enter Full Screen
-                </button>
               )}
               <button
                 type="button"
@@ -1603,6 +1635,7 @@ export const StudentWorkbench: React.FC<Props> = ({
                 type="button"
                 onClick={() => {
                   exitExamFullscreen();
+                  setExamPushCompleted(false);
                   setStudent(null);
                 }}
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -1769,6 +1802,31 @@ export const StudentWorkbench: React.FC<Props> = ({
           role="student"
           onClose={() => setManualOpen(false)}
         />
+
+        {!isFullscreen && !examPushCompleted && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-6 backdrop-blur-sm">
+            <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-xl">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-700">
+                <Maximize2 className="h-6 w-6" />
+              </div>
+              <h2 className="mt-3 text-lg font-bold text-slate-900">
+                Full-Screen Exam Mode Required
+              </h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                Full-screen mode stays enabled until you finish and submit your code via{' '}
+                <strong>Auto Git Push &amp; Open PR</strong>. Click below to continue in full screen.
+              </p>
+              <button
+                type="button"
+                onClick={requestExamFullscreen}
+                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
+              >
+                <Maximize2 className="h-4 w-4" />
+                Resume Full-Screen Exam
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1802,19 +1860,20 @@ export const StudentWorkbench: React.FC<Props> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {isFullscreen ? (
+            {isFullscreen && (
               <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                Full-Screen Mode
+                {examPushCompleted ? 'Full-Screen Mode (Push Done)' : 'Full-Screen Locked'}
               </span>
-            ) : (
+            )}
+            {examPushCompleted && isFullscreen && (
               <button
                 type="button"
-                onClick={requestExamFullscreen}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                onClick={exitExamFullscreen}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
               >
-                <Maximize2 className="h-3.5 w-3.5" />
-                Enter Full Screen
+                <Minimize2 className="h-3.5 w-3.5" />
+                Exit Full Screen
               </button>
             )}
             <button
@@ -1875,6 +1934,7 @@ export const StudentWorkbench: React.FC<Props> = ({
               onClick={() => {
                 saveCurrentDraft();
                 exitExamFullscreen();
+                setExamPushCompleted(false);
                 setCloned(false);
                 setStudent(null);
               }}
@@ -2348,21 +2408,34 @@ export const StudentWorkbench: React.FC<Props> = ({
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={busy || isPortalLocked || !hasContribEntry || !sandboxTested}
-                  onClick={() => executePush()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <GitPullRequest className="h-3.5 w-3.5" />
-                  {busy
-                    ? 'Pushing & Opening PR...'
-                    : isPortalLocked
-                      ? portalWindow.state === 'before_open'
-                        ? 'Submission Locked Until Open Time'
-                        : 'Submission Window Closed'
-                      : `Auto Git Push & Open PR → ${student.moduleBranch}`}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy || isPortalLocked || !hasContribEntry || !sandboxTested}
+                    onClick={() => executePush()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <GitPullRequest className="h-3.5 w-3.5" />
+                    {busy
+                      ? 'Pushing & Opening PR...'
+                      : isPortalLocked
+                        ? portalWindow.state === 'before_open'
+                          ? 'Submission Locked Until Open Time'
+                          : 'Submission Window Closed'
+                        : `Auto Git Push & Open PR → ${student.moduleBranch}`}
+                  </button>
+
+                  {examPushCompleted && isFullscreen && (
+                    <button
+                      type="button"
+                      onClick={exitExamFullscreen}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      <Minimize2 className="h-3.5 w-3.5" />
+                      Exit Full Screen
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -2420,6 +2493,31 @@ export const StudentWorkbench: React.FC<Props> = ({
         role="student"
         onClose={() => setManualOpen(false)}
       />
+
+      {!isFullscreen && !examPushCompleted && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-6 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-xl">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-700">
+              <Maximize2 className="h-6 w-6" />
+            </div>
+            <h2 className="mt-3 text-lg font-bold text-slate-900">
+              Full-Screen Exam Mode Required
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+              Full-screen mode stays enabled until you finish and submit your code via{' '}
+              <strong>Auto Git Push &amp; Open PR</strong>. Click below to continue in full screen.
+            </p>
+            <button
+              type="button"
+              onClick={requestExamFullscreen}
+              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
+            >
+              <Maximize2 className="h-4 w-4" />
+              Resume Full-Screen Exam
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
