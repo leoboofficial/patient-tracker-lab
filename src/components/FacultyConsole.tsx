@@ -23,7 +23,6 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
-  ShieldCheck,
   SlidersHorizontal,
   TableProperties,
   Trash2,
@@ -99,14 +98,6 @@ import {
 import { LabManualModal } from '@/src/components/LabManualModal';
 import { FormFieldGuidePanel } from '@/src/components/FormFieldGuidePanel';
 import { SubmissionPdfReport } from '@/src/components/SubmissionPdfReport';
-import {
-  SebWindowMode,
-  buildSebConfigPlistXml,
-  buildSebDeepLink,
-  downloadSebConfigFile,
-  getDefaultHostedSebUrl,
-  getDefaultStudentPortalUrl,
-} from '@/src/lib/safeExamBrowser';
 
 interface Props {
   githubConfig: GitHubConfig | null;
@@ -166,24 +157,6 @@ export const FacultyConsole: React.FC<Props> = ({
   const [newProgRepo, setNewProgRepo] = useState('');
   const [copiedPortal, setCopiedPortal] = useState(false);
   const [copiedScript, setCopiedScript] = useState(false);
-
-  // Safe Exam Browser (SEB) Lockdown Settings
-  const [sebEnabled, setSebEnabled] = useState<boolean>(() => Boolean(loadLabSettings().sebEnabled));
-  const [sebWindowMode, setSebWindowMode] = useState<SebWindowMode>(
-    () => loadLabSettings().sebWindowMode || 'kiosk'
-  );
-  const [sebQuitPasswordInput, setSebQuitPasswordInput] = useState('');
-  const [sebQuitHash, setSebQuitHash] = useState<string>(
-    () => loadLabSettings().sebQuitPasswordHash || ''
-  );
-  const [sebConfigUrlInput, setSebConfigUrlInput] = useState<string>(
-    () => loadLabSettings().sebConfigUrl || ''
-  );
-  const [sebPortalUrlInput, setSebPortalUrlInput] = useState<string>(
-    () => loadLabSettings().sebPortalUrl || getDefaultStudentPortalUrl()
-  );
-  const [sebPublishBusy, setSebPublishBusy] = useState(false);
-  const [copiedSebLink, setCopiedSebLink] = useState(false);
 
   // Roster & Mapping State
   const [roster, setRoster] = useState<StudentRecord[]>(() =>
@@ -511,13 +484,6 @@ export const FacultyConsole: React.FC<Props> = ({
         setPrefixBranchWithProgram(Boolean(cfg.prefixBranchWithProgram));
         setPortalOpenInput(toDateTimeLocalValue(cfg.portalOpenAt));
         setPortalCloseInput(toDateTimeLocalValue(cfg.portalCloseAt));
-        setSebEnabled(Boolean(cfg.sebEnabled));
-        setSebWindowMode(cfg.sebWindowMode || 'kiosk');
-        setSebQuitHash(cfg.sebQuitPasswordHash || '');
-        setSebConfigUrlInput(cfg.sebConfigUrl || '');
-        if (cfg.sebPortalUrl) {
-          setSebPortalUrlInput(cfg.sebPortalUrl);
-        }
       })
       .catch(() => {});
     // Only run once when faculty logs in so manual edits aren't overwritten
@@ -654,16 +620,6 @@ export const FacultyConsole: React.FC<Props> = ({
         : pUrl;
     }
 
-    const nextQuitHash = sebQuitPasswordInput.trim()
-      ? (await sha256Hex(sebQuitPasswordInput.trim())).toUpperCase()
-      : sebQuitHash;
-    if (sebQuitPasswordInput.trim()) {
-      setSebQuitHash(nextQuitHash);
-      setSebQuitPasswordInput('');
-    }
-    const cleanSebConfigUrl = sebConfigUrlInput.trim();
-    const cleanSebPortalUrl = sebPortalUrlInput.trim() || getDefaultStudentPortalUrl();
-
     const nextSettings = {
       ...loadLabSettings(),
       repoUrl: normalizedRepo,
@@ -672,11 +628,6 @@ export const FacultyConsole: React.FC<Props> = ({
       prefixBranchWithProgram,
       portalOpenAt: openIso,
       portalCloseAt: closeIso,
-      sebEnabled,
-      sebWindowMode,
-      sebQuitPasswordHash: nextQuitHash,
-      sebConfigUrl: cleanSebConfigUrl,
-      sebPortalUrl: cleanSebPortalUrl,
     };
     saveLabSettings(nextSettings);
     setRepoUrlInput(normalizedRepo);
@@ -715,11 +666,6 @@ export const FacultyConsole: React.FC<Props> = ({
           prefixBranchWithProgram,
           portalOpenAt: openIso,
           portalCloseAt: closeIso,
-          sebEnabled,
-          sebWindowMode,
-          sebQuitPasswordHash: nextQuitHash,
-          sebConfigUrl: cleanSebConfigUrl,
-          sebPortalUrl: cleanSebPortalUrl,
         },
         cleanedScript
       );
@@ -728,7 +674,7 @@ export const FacultyConsole: React.FC<Props> = ({
       const winSummary = evaluatePortalWindow(nextSettings);
       setStatusMsg({
         type: 'success',
-        text: `Saved GitHub Repository Link, Program mappings, Portal Schedule (${winSummary.hasSchedule ? `${winSummary.openLabel} -> ${winSummary.closeLabel}` : 'Always Open'}), and SEB Lockdown (${sebEnabled ? 'Enabled' : 'Disabled'}).`,
+        text: `Saved GitHub Repository Link, Program mappings & Portal Schedule (${winSummary.hasSchedule ? `${winSummary.openLabel} -> ${winSummary.closeLabel}` : 'Always Open'}).`,
       });
     }
   }
@@ -780,82 +726,11 @@ export const FacultyConsole: React.FC<Props> = ({
     if (closeIso) {
       params.set('closeAt', closeIso);
     }
-    if (sebEnabled) {
-      params.set('seb', '1');
-      params.set('sebMode', sebWindowMode);
-      if (sebConfigUrlInput.trim()) {
-        params.set('sebUrl', sebConfigUrlInput.trim());
-      }
-    }
     if (JSON.stringify(rubricCriteria) !== JSON.stringify(DEFAULT_RUBRIC_CRITERIA)) {
       params.set('rubric', JSON.stringify(rubricCriteria));
     }
     const qs = params.toString();
     return qs ? `${base}?${qs}` : base;
-  }
-
-  async function resolveEffectiveSebQuitHash(): Promise<string> {
-    if (sebQuitPasswordInput.trim()) {
-      const hashed = (await sha256Hex(sebQuitPasswordInput.trim())).toUpperCase();
-      setSebQuitHash(hashed);
-      setSebQuitPasswordInput('');
-      return hashed;
-    }
-    return sebQuitHash;
-  }
-
-  async function handleDownloadSebFile() {
-    const quitHash = await resolveEffectiveSebQuitHash();
-    const xml = buildSebConfigPlistXml({
-      startURL: sebPortalUrlInput.trim() || getDefaultStudentPortalUrl(),
-      windowMode: sebWindowMode,
-      quitPasswordHash: quitHash,
-    });
-    downloadSebConfigFile(xml, 'ca2-exam.seb');
-    setStatusMsg({
-      type: 'success',
-      text: 'Downloaded ca2-exam.seb. Place it in public/ca2-exam.seb of your portal repository for 1-click sebs:// launch, or share it directly with students.',
-    });
-  }
-
-  async function handlePublishSebToGitHub() {
-    if (!githubConfig?.token) {
-      setStatusMsg({
-        type: 'error',
-        text: 'Connect your GitHub PAT first (header button) to commit public/ca2-exam.seb directly to your portal repository.',
-      });
-      return;
-    }
-    setSebPublishBusy(true);
-    setStatusMsg(null);
-    try {
-      const quitHash = await resolveEffectiveSebQuitHash();
-      const xml = buildSebConfigPlistXml({
-        startURL: sebPortalUrlInput.trim() || getDefaultStudentPortalUrl(),
-        windowMode: sebWindowMode,
-        quitPasswordHash: quitHash,
-      });
-      const defaultBranch = await ensureRepoInitialized(githubConfig);
-      const targetBranch = defaultBranch || 'main';
-      await putFileContent(
-        githubConfig,
-        'public/ca2-exam.seb',
-        xml,
-        'chore: update Safe Exam Browser ca2-exam.seb lockdown configuration',
-        targetBranch
-      );
-      setStatusMsg({
-        type: 'success',
-        text: `Published public/ca2-exam.seb to ${githubConfig.owner}/${githubConfig.repo} (${targetBranch}). Once GitHub Pages rebuilds, students can launch SEB in 1 click via sebs://.`,
-      });
-    } catch (err) {
-      setStatusMsg({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Unable to publish ca2-exam.seb to GitHub.',
-      });
-    } finally {
-      setSebPublishBusy(false);
-    }
   }
 
   async function handleInitializeStarterRepo() {
@@ -2177,172 +2052,6 @@ export const FacultyConsole: React.FC<Props> = ({
                   </div>
                 );
               })()}
-
-              {/* Safe Exam Browser (SEB) Full-Screen Lockdown */}
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                    <ShieldCheck className="h-3.5 w-3.5 text-teal-700" />
-                    Safe Exam Browser (SEB) Full-Screen Lockdown
-                  </span>
-                  <span
-                    className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                      sebEnabled
-                        ? 'bg-teal-100 text-teal-800'
-                        : 'bg-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {sebEnabled ? 'SEB Required' : 'Standard Browser'}
-                  </span>
-                </div>
-
-                <label className="flex items-start gap-2 text-[11px] text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={sebEnabled}
-                    onChange={(e) => setSebEnabled(e.target.checked)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    <strong>Require Safe Exam Browser on Student Portal (<span className="font-mono">#/student</span>):</strong>{' '}
-                    When students open the GitHub link in a normal browser, block login/coding and prompt them to launch or download the <span className="font-mono">.seb</span> exam config in full-screen lockdown mode with external clipboard disabled.
-                  </span>
-                </label>
-
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <div>
-                    <label
-                      className="mb-1 block text-[11px] font-semibold text-slate-700"
-                      htmlFor="sebWindowMode"
-                    >
-                      SEB Window &amp; Clipboard Mode
-                    </label>
-                    <select
-                      id="sebWindowMode"
-                      value={sebWindowMode}
-                      onChange={(e) => setSebWindowMode(e.target.value as SebWindowMode)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
-                    >
-                      <option value="kiosk">
-                        Full-Screen Kiosk (New Desktop — blocks Alt+Tab &amp; Copy/Paste)
-                      </option>
-                      <option value="fullscreen">
-                        Full-Screen Browser Window (100% Fullscreen + Private Clipboard)
-                      </option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <label
-                        className="block text-[11px] font-semibold text-slate-700"
-                        htmlFor="sebQuitPwd"
-                      >
-                        SEB Exit / Quit Password (Optional)
-                      </label>
-                      {sebQuitHash && (
-                        <button
-                          type="button"
-                          onClick={() => setSebQuitHash('')}
-                          className="text-[10px] font-semibold text-red-700 underline"
-                        >
-                          Clear Saved Password
-                        </button>
-                      )}
-                    </div>
-                    <input
-                      id="sebQuitPwd"
-                      type="password"
-                      value={sebQuitPasswordInput}
-                      onChange={(e) => setSebQuitPasswordInput(e.target.value)}
-                      placeholder={
-                        sebQuitHash
-                          ? 'Password active (SHA-256 saved) — enter new to replace'
-                          : 'Set password required to exit SEB...'
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <div>
-                    <label
-                      className="mb-1 block text-[11px] font-semibold text-slate-700"
-                      htmlFor="sebPortalStartUrl"
-                    >
-                      Exam Start URL (<span className="font-mono">startURL</span> inside .seb)
-                    </label>
-                    <input
-                      id="sebPortalStartUrl"
-                      type="url"
-                      value={sebPortalUrlInput}
-                      onChange={(e) => setSebPortalUrlInput(e.target.value)}
-                      placeholder={getDefaultStudentPortalUrl()}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[11px] text-slate-900 focus:border-teal-700 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      className="mb-1 block text-[11px] font-semibold text-slate-700"
-                      htmlFor="sebHostedConfigUrl"
-                    >
-                      Hosted <span className="font-mono">.seb</span> Config URL (Optional for 1-click launch)
-                    </label>
-                    <input
-                      id="sebHostedConfigUrl"
-                      type="text"
-                      value={sebConfigUrlInput}
-                      onChange={(e) => setSebConfigUrlInput(e.target.value)}
-                      placeholder={getDefaultHostedSebUrl()}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[11px] text-slate-900 focus:border-teal-700 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={handleDownloadSebFile}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-100"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Download ca2-exam.seb
-                  </button>
-                  {githubConfig?.token && (
-                    <button
-                      type="button"
-                      disabled={sebPublishBusy}
-                      onClick={handlePublishSebToGitHub}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-teal-300 bg-teal-50 px-2.5 py-1.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-60"
-                    >
-                      <FolderGit2 className="h-3.5 w-3.5" />
-                      {sebPublishBusy ? 'Publishing...' : 'Publish public/ca2-exam.seb to Repo'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const deep = buildSebDeepLink(getDefaultHostedSebUrl(sebConfigUrlInput));
-                      navigator.clipboard?.writeText(deep);
-                      setCopiedSebLink(true);
-                      setTimeout(() => setCopiedSebLink(false), 1800);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-                  >
-                    {copiedSebLink ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-700" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
-                    {copiedSebLink ? 'Copied sebs:// Link' : 'Copy sebs:// Launch Link'}
-                  </button>
-                </div>
-
-                <p className="text-[11px] text-slate-500">
-                  Tip: Publish or commit <span className="font-mono">ca2-exam.seb</span> into <span className="font-mono">public/</span> of your Portal GitHub Pages repo so clicking <strong>Open in Safe Exam Browser</strong> launches SEB in 1 click. Even without hosting, students can click <strong>Download Exam Config (.seb)</strong> on the lock screen and double-click it. Click <strong>Save Lab Settings</strong> below to enforce SEB across all lab PCs via Google Sheet.
-                </p>
-              </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button

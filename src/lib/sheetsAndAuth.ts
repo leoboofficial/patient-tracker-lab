@@ -84,11 +84,6 @@ export interface LabSettings {
   rubricCriteria?: RubricCriterion[];
   portalOpenAt?: string;
   portalCloseAt?: string;
-  sebEnabled?: boolean;
-  sebWindowMode?: 'kiosk' | 'fullscreen';
-  sebQuitPasswordHash?: string;
-  sebConfigUrl?: string;
-  sebPortalUrl?: string;
 }
 
 export interface PortalWindowStatus {
@@ -107,11 +102,6 @@ export interface PortalSheetConfig {
   prefixBranchWithProgram: boolean;
   portalOpenAt: string;
   portalCloseAt: string;
-  sebEnabled: boolean;
-  sebWindowMode: 'kiosk' | 'fullscreen';
-  sebQuitPasswordHash: string;
-  sebConfigUrl: string;
-  sebPortalUrl: string;
 }
 
 export const DEFAULT_PLACEHOLDER_REPO_URL = 'https://github.com/faculty/PatientTracker-MCA';
@@ -1169,11 +1159,6 @@ export async function syncPortalConfigFromGoogleSheet(
       prefixBranchWithProgram?: string | boolean;
       portalOpenAt?: string;
       portalCloseAt?: string;
-      sebEnabled?: string | boolean;
-      sebWindowMode?: string;
-      sebQuitPasswordHash?: string;
-      sebConfigUrl?: string;
-      sebPortalUrl?: string;
     };
     if (data.found === undefined) {
       res = await fetch(`${cleanUrl}${sep}action=getPortalSchedule&_ts=${Date.now()}`);
@@ -1218,29 +1203,6 @@ export async function syncPortalConfigFromGoogleSheet(
     const portalOpenAt = String(data.portalOpenAt || '').trim();
     const portalCloseAt = String(data.portalCloseAt || '').trim();
 
-    const rawSeb = data.sebEnabled;
-    const sebEnabled =
-      rawSeb === true || rawSeb === '1' || rawSeb === 'true'
-        ? true
-        : rawSeb === false || rawSeb === '0' || rawSeb === 'false'
-          ? false
-          : Boolean(cur.sebEnabled);
-
-    const sebWindowMode: 'kiosk' | 'fullscreen' =
-      data.sebWindowMode === 'fullscreen' ? 'fullscreen' : data.sebWindowMode === 'kiosk' ? 'kiosk' : cur.sebWindowMode || 'kiosk';
-    const sebQuitPasswordHash =
-      data.sebQuitPasswordHash !== undefined
-        ? String(data.sebQuitPasswordHash || '').trim().toUpperCase()
-        : (cur.sebQuitPasswordHash || '');
-    const sebConfigUrl =
-      data.sebConfigUrl !== undefined
-        ? String(data.sebConfigUrl || '').trim()
-        : (cur.sebConfigUrl || '');
-    const sebPortalUrl =
-      data.sebPortalUrl !== undefined
-        ? String(data.sebPortalUrl || '').trim()
-        : (cur.sebPortalUrl || '');
-
     saveLabSettings({
       ...cur,
       repoUrl: normalizedRepo,
@@ -1248,11 +1210,6 @@ export async function syncPortalConfigFromGoogleSheet(
       prefixBranchWithProgram: nextPrefix,
       portalOpenAt,
       portalCloseAt,
-      sebEnabled,
-      sebWindowMode,
-      sebQuitPasswordHash,
-      sebConfigUrl,
-      sebPortalUrl,
     });
 
     return {
@@ -1261,11 +1218,6 @@ export async function syncPortalConfigFromGoogleSheet(
       prefixBranchWithProgram: nextPrefix,
       portalOpenAt,
       portalCloseAt,
-      sebEnabled,
-      sebWindowMode,
-      sebQuitPasswordHash,
-      sebConfigUrl,
-      sebPortalUrl,
     };
   } catch {
     return null;
@@ -1289,18 +1241,6 @@ export async function savePortalConfigToSheetAndLocal(
     config.portalOpenAt !== undefined ? config.portalOpenAt.trim() : cur.portalOpenAt || '';
   const nextCloseAt =
     config.portalCloseAt !== undefined ? config.portalCloseAt.trim() : cur.portalCloseAt || '';
-  const nextSebEnabled =
-    config.sebEnabled !== undefined ? Boolean(config.sebEnabled) : Boolean(cur.sebEnabled);
-  const nextSebMode: 'kiosk' | 'fullscreen' =
-    config.sebWindowMode !== undefined ? config.sebWindowMode : cur.sebWindowMode || 'kiosk';
-  const nextSebQuitHash =
-    config.sebQuitPasswordHash !== undefined
-      ? config.sebQuitPasswordHash.trim().toUpperCase()
-      : cur.sebQuitPasswordHash || '';
-  const nextSebConfigUrl =
-    config.sebConfigUrl !== undefined ? config.sebConfigUrl.trim() : cur.sebConfigUrl || '';
-  const nextSebPortalUrl =
-    config.sebPortalUrl !== undefined ? config.sebPortalUrl.trim() : cur.sebPortalUrl || '';
 
   saveLabSettings({
     ...cur,
@@ -1310,11 +1250,6 @@ export async function savePortalConfigToSheetAndLocal(
     prefixBranchWithProgram: nextPrefix,
     portalOpenAt: nextOpenAt,
     portalCloseAt: nextCloseAt,
-    sebEnabled: nextSebEnabled,
-    sebWindowMode: nextSebMode,
-    sebQuitPasswordHash: nextSebQuitHash,
-    sebConfigUrl: nextSebConfigUrl,
-    sebPortalUrl: nextSebPortalUrl,
   });
 
   const cleanUrl = (appsScriptUrl || cur.appsScriptUrl || '').trim();
@@ -1333,11 +1268,6 @@ export async function savePortalConfigToSheetAndLocal(
         prefixBranchWithProgram: nextPrefix ? '1' : '0',
         portalOpenAt: nextOpenAt,
         portalCloseAt: nextCloseAt,
-        sebEnabled: nextSebEnabled ? '1' : '0',
-        sebWindowMode: nextSebMode,
-        sebQuitPasswordHash: nextSebQuitHash,
-        sebConfigUrl: nextSebConfigUrl,
-        sebPortalUrl: nextSebPortalUrl,
       }),
     });
     return { syncedToSheet: true };
@@ -1783,12 +1713,7 @@ function readPortalSchedule_(ss) {
     programRepos: "",
     prefixBranchWithProgram: "",
     portalOpenAt: "",
-    portalCloseAt: "",
-    sebEnabled: "",
-    sebWindowMode: "",
-    sebQuitPasswordHash: "",
-    sebConfigUrl: "",
-    sebPortalUrl: ""
+    portalCloseAt: ""
   };
   if (!sheet) return cfg;
   var rows = sheet.getDataRange().getValues();
@@ -1800,12 +1725,7 @@ function readPortalSchedule_(ss) {
       k === "programRepos" ||
       k === "prefixBranchWithProgram" ||
       k === "portalOpenAt" ||
-      k === "portalCloseAt" ||
-      k === "sebEnabled" ||
-      k === "sebWindowMode" ||
-      k === "sebQuitPasswordHash" ||
-      k === "sebConfigUrl" ||
-      k === "sebPortalUrl"
+      k === "portalCloseAt"
     ) {
       cfg[k] = v;
       cfg.found = true;
@@ -1821,12 +1741,7 @@ function writePortalConfig_(ss, updates) {
     programRepos: updates.programRepos !== undefined ? String(updates.programRepos || "").trim() : cur.programRepos,
     prefixBranchWithProgram: updates.prefixBranchWithProgram !== undefined ? String(updates.prefixBranchWithProgram || "").trim() : cur.prefixBranchWithProgram,
     portalOpenAt: updates.portalOpenAt !== undefined ? String(updates.portalOpenAt || "").trim() : cur.portalOpenAt,
-    portalCloseAt: updates.portalCloseAt !== undefined ? String(updates.portalCloseAt || "").trim() : cur.portalCloseAt,
-    sebEnabled: updates.sebEnabled !== undefined ? String(updates.sebEnabled || "").trim() : cur.sebEnabled,
-    sebWindowMode: updates.sebWindowMode !== undefined ? String(updates.sebWindowMode || "").trim() : cur.sebWindowMode,
-    sebQuitPasswordHash: updates.sebQuitPasswordHash !== undefined ? String(updates.sebQuitPasswordHash || "").trim() : cur.sebQuitPasswordHash,
-    sebConfigUrl: updates.sebConfigUrl !== undefined ? String(updates.sebConfigUrl || "").trim() : cur.sebConfigUrl,
-    sebPortalUrl: updates.sebPortalUrl !== undefined ? String(updates.sebPortalUrl || "").trim() : cur.sebPortalUrl
+    portalCloseAt: updates.portalCloseAt !== undefined ? String(updates.portalCloseAt || "").trim() : cur.portalCloseAt
   };
   var schedSheet = getOrCreatePortalSettingsSheet_(ss);
   var lastSchedRow = schedSheet.getLastRow();
@@ -1835,17 +1750,12 @@ function writePortalConfig_(ss, updates) {
   }
   schedSheet.getRange(1, 1, 1, 3).setValues([["Setting Key", "Value", "Updated At"]]);
   var nowIso = new Date().toISOString();
-  schedSheet.getRange(2, 1, 10, 3).setValues([
+  schedSheet.getRange(2, 1, 5, 3).setValues([
     ["repoUrl", merged.repoUrl, nowIso],
     ["programRepos", merged.programRepos, nowIso],
     ["prefixBranchWithProgram", merged.prefixBranchWithProgram, nowIso],
     ["portalOpenAt", merged.portalOpenAt, nowIso],
-    ["portalCloseAt", merged.portalCloseAt, nowIso],
-    ["sebEnabled", merged.sebEnabled, nowIso],
-    ["sebWindowMode", merged.sebWindowMode, nowIso],
-    ["sebQuitPasswordHash", merged.sebQuitPasswordHash, nowIso],
-    ["sebConfigUrl", merged.sebConfigUrl, nowIso],
-    ["sebPortalUrl", merged.sebPortalUrl, nowIso]
+    ["portalCloseAt", merged.portalCloseAt, nowIso]
   ]);
 }
 
@@ -1977,18 +1887,13 @@ function doGet(e) {
     var sched = readPortalSchedule_(ss);
     return ContentService.createTextOutput(JSON.stringify({
       ok: true,
-      scriptVersion: "2026-12-06-v3",
+      scriptVersion: "2026-12-06-v2",
       found: sched.found,
       repoUrl: sched.repoUrl,
       programRepos: sched.programRepos,
       prefixBranchWithProgram: sched.prefixBranchWithProgram,
       portalOpenAt: sched.portalOpenAt,
-      portalCloseAt: sched.portalCloseAt,
-      sebEnabled: sched.sebEnabled,
-      sebWindowMode: sched.sebWindowMode,
-      sebQuitPasswordHash: sched.sebQuitPasswordHash,
-      sebConfigUrl: sched.sebConfigUrl,
-      sebPortalUrl: sched.sebPortalUrl
+      portalCloseAt: sched.portalCloseAt
     })).setMimeType(ContentService.MimeType.JSON);
   }
   return ContentService.createTextOutput(JSON.stringify({ ok: true }))
@@ -2084,12 +1989,7 @@ function doPost(e) {
       programRepos: data.programRepos,
       prefixBranchWithProgram: data.prefixBranchWithProgram,
       portalOpenAt: data.portalOpenAt,
-      portalCloseAt: data.portalCloseAt,
-      sebEnabled: data.sebEnabled,
-      sebWindowMode: data.sebWindowMode,
-      sebQuitPasswordHash: data.sebQuitPasswordHash,
-      sebConfigUrl: data.sebConfigUrl,
-      sebPortalUrl: data.sebPortalUrl
+      portalCloseAt: data.portalCloseAt
     });
   } else if (data.action === "savePortalSchedule") {
     writePortalConfig_(ss, {
