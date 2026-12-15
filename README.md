@@ -1,4 +1,4 @@
-# BCB52005 Industry Coding Standard with Web Script Automation — CA2 Portal
+# BCA52005 Industry Coding Standard with Web Script Automation — CA2 Portal
 
 A GitHub-integrated HTML5, CSS3, and JavaScript practical lab portal for **PatientTracker MCA** (`#/student`) and the **Faculty Lab Console** (`#/faculty`), backed by GitHub REST API branching/Pull Requests and Google Sheets (via Google Apps Script) for cross-computer classroom synchronization.
 
@@ -6,7 +6,7 @@ A GitHub-integrated HTML5, CSS3, and JavaScript practical lab portal for **Patie
 
 ## Portals & Entry Routes
 
-- **Student Lab Portal (`#/student`)** — `BCB52005 Industry Coding Standard with Web Script Automation CA2 Portal`
+- **Student Lab Portal (`#/student`)** — `BCA52005 Industry Coding Standard with Web Script Automation CA2 Portal`
   - Sign in with **Official Email** and **Registration Number (RegNo)** verified against the Google Sheet `students` tab.
   - Program / Department, Mapped Student Branch, Faculty GitHub Repository Link, and Conventional Commit prefix (`feat:`, `fix:`, `style:`) are auto-mapped in **Read-Only** mode.
   - Inspect your mapped **Form Elements & Field Specification** (`Field Label`, `JSON Key / id`, `HTML Input Element`, `Validation & Behavior Rule`) and read-only `shared/storage.js` API reference.

@@ -141,7 +141,7 @@ const STUDENT_SECTIONS = [
       {
         title: 'Step 01 — Sign In to Student Lab Portal',
         items: [
-          'Open the BCB52005 Industry Coding Standard with Web Script Automation CA2 Portal (#/student) on any college lab computer and enter your Official Email (e.g., 26SP217XXXX@student.hindustanuniv.ac.in) and Registration Number (no PIN required).',
+          'Open the BCA52005 Industry Coding Standard with Web Script Automation CA2 Portal (#/student) on any college lab computer and enter your Official Email (e.g., 26SP217XXXX@student.hindustanuniv.ac.in) and Registration Number (no PIN required).',
           'The portal automatically syncs your student profile, portal schedule, and faculty GitHub Repository Link from the configured Google Sheet (via VITE_APPS_SCRIPT_URL or shared link). If your account is not listed in the Google Sheet students tab, contact your faculty.',
         ],
       },
@@ -180,7 +180,7 @@ const STUDENT_SECTIONS = [
         title: 'Step 06 — Print Hard-Copy Lab Record PDF (Locked Until Evaluated)',
         items: [
           'Inside the Exercise Editor workspace (after connecting your PAT), Generate PDF Report starts read-only/locked (Awaiting Evaluation) and unlocks automatically once faculty grades and marks your submission Evaluated (click Check Status to refresh).',
-          'Once enabled, click Generate PDF Report (or View & Print Lab Record PDF) → Print / Save as PDF. Your PDF includes the official Hindustan Institute of Technology & Science Front Page (BCB52005 Continuous Assessment-2), source code, live output verification, rubric marks breakdown, faculty remarks, and verification signature block.',
+          'Once enabled, click Generate PDF Report (or View & Print Lab Record PDF) → Print / Save as PDF. Your PDF includes the official Hindustan Institute of Technology & Science Front Page (BCA52005 Continuous Assessment-2), source code, live output verification, rubric marks breakdown, faculty remarks, and verification signature block.',
         ],
       },
     ],

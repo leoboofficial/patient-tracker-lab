@@ -187,7 +187,7 @@ export default function App() {
         <span className="font-display text-sm font-bold tracking-tight text-slate-900 sm:text-base lg:text-lg">
           {parsed.route === 'faculty'
             ? 'PatientTracker · Faculty Console'
-            : 'BCB52005 Industry Coding Standard with Web Script Automation CA2 Portal'}
+            : 'BCA52005 Industry Coding Standard with Web Script Automation CA2 Portal'}
         </span>
 
         {showGitHubButton && (

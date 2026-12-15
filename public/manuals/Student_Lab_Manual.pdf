@@ -14,8 +14,8 @@ endobj
 5 0 obj
 << /Length 5620 >>
 stream
-BT /F2 15 Tf 0.06 0.46 0.43 rg 1 0 0 1 46 795.00 Tm (BCB52005 Lab Portal -- Student Lab Manual) Tj ET
-BT /F1 9.5 Tf 0.35 0.40 0.47 rg 1 0 0 1 46 770.25 Tm (BCB52005 Industry Coding Standard with Web Script Automation CA2 Portal -- Student Guide) Tj ET
+BT /F2 15 Tf 0.06 0.46 0.43 rg 1 0 0 1 46 795.00 Tm (BCA52005 Lab Portal -- Student Lab Manual) Tj ET
+BT /F1 9.5 Tf 0.35 0.40 0.47 rg 1 0 0 1 46 770.25 Tm (BCA52005 Industry Coding Standard with Web Script Automation CA2 Portal -- Student Guide) Tj ET
 BT /F2 11.5 Tf 0.06 0.10 0.16 rg 1 0 0 1 46 744.38 Tm (Part 1: Step 1 -- GitHub Collaboration & PAT Setup \(Before First Push\)) Tj ET
 BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 724.00 Tm (Step 1 -- Accept Collaboration Invite from Staff) Tj ET
 BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 707.50 Tm (- Go to GitHub -> Profile -> Organization \(or check your Email / GitHub Notification) Tj ET
@@ -56,7 +56,7 @@ BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 174.50 Tm (  even while waiting for c
 BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 161.00 Tm (  faculty initialization or accepted collaborator access first.\)) Tj ET
 BT /F2 11.5 Tf 0.06 0.10 0.16 rg 1 0 0 1 46 123.00 Tm (Part 2: Student Execution Flow \(#/student\)) Tj ET
 BT /F2 10 Tf 0.12 0.16 0.23 rg 1 0 0 1 46 102.62 Tm (Step 01 -- Sign In to Student Lab Portal) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 86.12 Tm (- Open the BCB52005 Industry Coding Standard with Web Script Automation CA2 Portal) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 86.12 Tm (- Open the BCA52005 Industry Coding Standard with Web Script Automation CA2 Portal) Tj ET
 BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 72.62 Tm (  \(#/student\) on any college lab computer and enter your Official Email \(e.g.,) Tj ET
 endstream
 endobj
@@ -111,7 +111,7 @@ BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 155.50 Tm (  starts read-only/locked 
 BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 142.00 Tm (  grades and marks your submission Evaluated \(click Check Status to refresh\).) Tj ET
 BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 126.50 Tm (- Once enabled, click Generate PDF Report \(or View & Print Lab Record PDF\) -> Print /) Tj ET
 BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 113.00 Tm (  Save as PDF. Your PDF includes the official Hindustan Institute of Technology &) Tj ET
-BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 99.50 Tm (  Science Front Page \(BCB52005 Continuous Assessment-2\), source code, live output) Tj ET
+BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 99.50 Tm (  Science Front Page \(BCA52005 Continuous Assessment-2\), source code, live output) Tj ET
 BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 86.00 Tm (  verification, rubric marks breakdown, faculty remarks, and verification signature) Tj ET
 BT /F1 9.2 Tf 0.22 0.27 0.34 rg 1 0 0 1 46 72.50 Tm (  block.) Tj ET
 endstream
